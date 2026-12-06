@@ -1,7 +1,13 @@
 /* Детерминированная карта: геометрия воды общая для рендера, мостов и зданий. */
 (function(){'use strict';
 const MAX=4,S=40, bounds=l=>l>=4?{x0:-14,y0:-9,x1:41,y1:27}:({x0:3-4*l,y0:2-Math.floor(8*l/3),x1:23+4*l,y1:16+Math.ceil(8*l/3)});
-function rng(seed){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^(a>>>15),1|a);t^=t+Math.imul(t^(t>>>7),61|t);return ((t^(t>>>14))>>>0)/4294967296}}
+function rng(seed){
+ let a=seed>>>0;
+ const random=()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^(a>>>15),1|a);t^=t+Math.imul(t^(t>>>7),61|t);return ((t^(t>>>14))>>>0)/4294967296};
+ random.state=()=>a;
+ random.restore=value=>{a=value>>>0;};
+ return random;
+}
 function segmentDistance(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)}
 function lineDistance(x,y,pts){let d=Infinity;for(let i=1;i<pts.length;i++)d=Math.min(d,segmentDistance(x,y,pts[i-1],pts[i]));return d}
 function polygonDistance(x,y,pts){let inside=false,d=Infinity;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[j],b=pts[i];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;d=Math.min(d,segmentDistance(x,y,a,b))}return inside?-d:d}
@@ -10,17 +16,17 @@ function segmentGap(a,b,c,d){const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-
 function polygonGap(a,b){if(polygonDistance(...a[0],b)<=0||polygonDistance(...b[0],a)<=0)return 0;let gap=Infinity;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){gap=Math.min(gap,segmentGap(a[i],a[(i+1)%a.length],b[j],b[(j+1)%b.length]));if(gap===0)return 0}return gap}
 function riverXAt(pts,y){for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if(y>=a[1]&&y<=b[1])return a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])}return pts[pts.length-1][0]}
 const BIOMES=[{id:'forest',name:'Лесной край',width:.88,lake:true},{id:'river',name:'Речная долина',width:1.28,lake:true},{id:'industrial',name:'Каменистая равнина',width:.94,lake:false}];
-function create(seed){
+function create(seed,scenario='legacy'){
  const random=rng(seed), ri=(a,b)=>a+Math.floor(random()*(b-a+1)), whole=bounds(MAX), biome=BIOMES[ri(0,2)], mirror=random()<.5?-1:1;
  // Authored river profiles, with small seeded changes and no drift outside the central corridor.
  const profiles={forest:[[0,0,-1.5,-1.5,1,1,0,0,-2,-2,0],[1,1,0,-2,-2,0,0,2,2,0,0],[-2,-2,0,0,2,1,-1,-1,0,1,1]],river:[[-1,-1,1.5,1.5,-.5,-.5,2,2,0,0,-1],[1,1,-1.5,-1.5,0,2,2,0,-1,-1,0],[0,-2,-2,0,1.5,1.5,0,-2,-2,0,1]],industrial:[[1,1,-1,-1,1,1,-.5,-.5,1.5,1.5,0],[0,0,2,2,0,0,-2,-2,0,0,1],[-1,-1,1,1,0,-1,-1,1,1,0,0]]};
  const riverRandom=rng((seed^0x72ca31)>>>0), drift=(riverRandom()-.5)*.65, profile=Math.floor(riverRandom()*3);
  const main=profiles[biome.id][profile].map((v,i)=>[13+mirror*(v+drift)+(riverRandom()-.5)*.25,-12+i*5]);
- const rivers=[{pts:main,w:biome.width}],lakes=[];
- const riverDistance=(x,y)=>lineDistance(x,y,main)-biome.width;
+ const rivers=scenario==='legacy'?[{pts:main,w:biome.width}]:LGScenarios.water(seed,scenario,riverRandom),lakes=[];
+ const riverDistance=(x,y)=>scenario==='legacy'?lineDistance(x,y,main)-biome.width:Math.min(...rivers.map(r=>lineDistance(x,y,r.pts)-r.w));
  function hash(x,y){let n=Math.imul(x+101,374761393)^Math.imul(y+103,668265263)^seed;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296}
  const sideX=x=>13+mirror*(x-13);
- if(biome.lake){
+ if(biome.lake&&scenario!=='plain'){
   const rx=biome.id==='river'?3.15:2.85,ry=biome.id==='river'?2.45:2.15;
   const lakeRandom=rng((seed^0xa51c2e)>>>0), bay=.48+lakeRandom()*.18;
   const shape=(biome.id==='forest'?[[-1,-.1],[-.85,-.65],[-.35,-.94],[.24,-1],[.70,-.76],[1,-.3],[.83,.08],[.98,.46],[.60,.87],[.02,1],[-.45,.85],[-.85,.52]]:[[-1,-.34],[-.82,-.69],[-.46,-.96],[-.06,-1],[.48,-.94],[.90,-.62],[1,-.13],[bay,.09],[.88,.43],[.67,.82],[.25,1],[-.34,.91],[-.77,.66],[-.99,.22]]).map(([u,v])=>[u*(.94+lakeRandom()*.10),v*(.94+lakeRandom()*.10)]);
@@ -33,8 +39,16 @@ function create(seed){
  const water=(x,y)=>distance(x,y)<=0;
  // A polygon is dry only if its full boundary AND interior avoid every water body.
  function dryParcel(pts,margin){
-  for(const r of rivers){for(const v of r.pts)if(polygonDistance(...v,pts)<=0)return false;
-   for(let i=0;i<pts.length;i++)for(let j=1;j<r.pts.length;j++)if(segmentGap(pts[i],pts[(i+1)%pts.length],r.pts[j-1],r.pts[j])<r.w+margin)return false;
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for(const [x,y] of pts){minX=Math.min(x,minX);maxX=Math.max(x,maxX);minY=Math.min(y,minY);maxY=Math.max(y,maxY)}
+  for(const r of rivers){
+   const gap=r.w+margin;
+   for(let j=1;j<r.pts.length;j++){
+    const a=r.pts[j-1],b=r.pts[j];
+    if(Math.max(a[0],b[0])+gap<minX||Math.min(a[0],b[0])-gap>maxX||Math.max(a[1],b[1])+gap<minY||Math.min(a[1],b[1])-gap>maxY)continue;
+    if(polygonDistance(...a,pts)<=0||polygonDistance(...b,pts)<=0)return false;
+    for(let i=0;i<pts.length;i++)if(segmentGap(pts[i],pts[(i+1)%pts.length],a,b)<gap)return false;
+   }
   }return lakes.every(l=>polygonGap(pts,l.pts)>=margin);
  }
 
@@ -80,7 +94,7 @@ function create(seed){
   const X=x+(tr()-.5)*(small?.45:1.0),Y=y+(tr()-.5)*(small?.45:.9);
   if(distance(X,Y)<(small?1.0:1.35))continue;
   const near=coreZones.map(z=>({z,d:polygonDistance(X,Y,z.pts)})).sort((a,b)=>a.d-b.d);
-  if(near[0].d<(small?.75:.85))continue;
+  if(!near.length||near[0].d<(small?.75:.85))continue;
   const kind=near[0].z.kind, second=near[1]?.z.kind, mix=near[1]&&near[1].d-near[0].d<2.3;
   const style=kind==='rock'?(mix&&second==='grove'?'scrub':'heath'):kind==='grove'?'scrub':'grass';
   // Orient the transitional strip along the nearest natural boundary, not arbitrarily.
@@ -159,12 +173,22 @@ function create(seed){
   }
  }
  // River reeds follow a short, continuous bank segment; waves are arranged in pairs/triples.
- for(let y=whole.y0+3;y<whole.y1-2;y+=5){
+ if(scenario==='legacy')for(let y=whole.y0+3;y<whole.y1-2;y+=5){
   const side=hash(y,19)<.5?-1:1;
   {
    const items=[];for(let i=-1;i<=1;i++){const Y=y+i*.64;let X=riverXAt(main,Y)+side*(biome.width+.55);for(let j=0;j<10&&riverDistance(X,Y)<.51;j++)X+=side*.1;items.push({x:X,y:Y,kind:'reed',r:hash(y,i)})}addGroup(items,3);
   }
   if(biome.id==='river'||y%2===0)addGroup([-1,0,1].map(i=>({x:riverXAt(main,y+i*.72),y:y+i*.72,kind:'wave',r:hash(y,i+4)})),2);
+ }
+ if(scenario!=='legacy')for(const [index,river] of rivers.entries()){
+  for(let i=2;i<river.pts.length-1;i+=2){
+   const a=river.pts[i],b=river.pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1];
+   const length=Math.hypot(dx,dy),side=hash(i,index)<.5?-1:1;
+   for(const kind of ['reed','wave']){
+    const offset=kind==='reed'?side*(river.w+.5):0;
+    addGroup([.15,.45,.75].map(t=>({x:a[0]+dx*t-dy/length*offset,y:a[1]+dy*t+dx/length*offset,kind,r:hash(i,t*100)})),2);
+   }
+  }
  }
  for(const l of lakes){for(const dy of [-.72,.63])addGroup([-1,0,1].map(i=>({x:l.x+i*.74+(dy<0?-.35:.35),y:l.y+dy,kind:'wave',r:.5})),2);}
  // Small connected groups along the margins: no random single sprites in open land.
@@ -233,8 +257,8 @@ function create(seed){
  // Anchor and body centre must both belong to the same resource parcel.
  // A building may clear the parcel margin, but never jump to an unrelated biome.
  function resourceZone(type,x,y){const kind=resourceKind[type];if(!kind)return null;return zones.find(z=>z.kind===kind&&Math.abs(x-z.x)<=z.rx&&Math.abs(y-z.y)<=z.ry&&polygonDistance(x,y,z.pts)<=-.12&&polygonDistance(x,y-.75,z.pts)<=-.35)||null}
- function siteAllowed(type,x,y){return landSite(x,y)&&(!resourceKind[type]||!!resourceZone(type,x,y))&&(type!=='port'||coastal(x,y))}
- function siteBiome(type,x,y){const z=resourceZone(type,x,y)||zoneAt(x,y-.75);return type==='port'?'Берег водоёма':z?zoneNames[z.kind]:'Открытая площадка'}
+ function siteAllowed(type,x,y){return landSite(x,y)&&(!resourceKind[type]||!!resourceZone(type,x,y))&&(type!=='port'||scenario==='plain'||coastal(x,y))}
+ function siteBiome(type,x,y){const z=resourceZone(type,x,y)||zoneAt(x,y-.75);return type==='port'&&scenario!=='plain'?'Берег водоёма':z?zoneNames[z.kind]:'Открытая площадка'}
  return {resourceKind,resourceZone,siteAllowed,siteBiome,zoneNames,seed,biome,mirror,random,rivers,lakes,water,distance,landSite,coastal,hash,riverDistance,zones,transitions,zoneAt,scenery,sideX,terrainContours};
 }
 window.LGWorld={MAX,S,bounds,create,lineDistance,polygonDistance,polygonGap};})();

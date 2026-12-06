@@ -5,13 +5,17 @@
   const RL = window.RL;
   const {el$} = RL;
   const thmBtn=el$('thm-btn');
-  let dark=true;
+  let dark=LVStorage.read('lv-theme')!=='light';
   function applyTheme(isDark){
     document.documentElement.setAttribute('data-theme',isDark?'dark':'light');
-    thmBtn.textContent=isDark?'Тема: ночь':'Тема: день';
+    thmBtn.setAttribute('aria-pressed', String(!isDark));
   }
   applyTheme(dark);
-  thmBtn.addEventListener('click',()=>{dark=!dark;applyTheme(dark)});
+  thmBtn.addEventListener('click',()=>{
+    dark=!dark;
+    applyTheme(dark);
+    LVStorage.write('lv-theme', dark?'dark':'light');
+  });
 
   /* ---- UI-хром: часы реального времени ---- */
   const clock=el$('clock');

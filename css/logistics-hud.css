@@ -1,0 +1,303 @@
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ui-symbols { position: absolute; width: 0; height: 0; pointer-events: none; }
+.icon-only { display: inline-grid; place-items: center; }
+.icon-only, #sim-logistics .lg-control, #lg-modes button { touch-action: manipulation; }
+.icon-only::before, .icon-only::after { content: none !important; display: none !important; }
+.icon-only svg, .lg-rail-tool svg, .lg-bridge-count svg {
+  position: static;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+#sim-preset .panel-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.builder-grid-choice { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.builder-grid-choice select { padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); }
+#cstage .gridl { fill: none; }
+#cstage .builder-double-bed { stroke-width: 22; }
+#cstage .builder-ties { fill: none; stroke: var(--rail); stroke-width: 1.5; opacity: .65; }
+#cstage .builder-double-rails { fill: none; stroke: var(--rail); stroke-width: 1.45; }
+.stand-play i, .lg-play i {
+  display: block;
+  width: 12px;
+  height: 13px;
+  background: currentColor;
+  clip-path: polygon(0 0, 30% 0, 30% 100%, 0 100%, 0 0, 70% 0, 100% 0, 100% 100%, 70% 100%, 70% 0);
+}
+.stand-play.is-paused i, .lg-play:not(.lg-playing) i { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+
+html.lg-mode body { grid-template-rows: minmax(0, 1fr); gap: 0; padding: 0; }
+.lg-mode .top { display: none; }
+#sim-logistics {
+  --lg-gap: clamp(8px, 1.4vw, 20px);
+  --lg-ui-surface: #202625f5;
+  --lg-ui-edge: #bdcec02b;
+  --lg-ui-muted: #b9c6be;
+  --lg-ui-control: #ffffff0c;
+  --lg-ui-highlight: #ffc597;
+  --lg-ui-active: #453128;
+  --lg-ui-text: #f0f4ee;
+  --lg-fast: #8cddf3;
+  --lg-double: #b9d79a;
+  display: block;
+  color: var(--lg-ui-text);
+}
+[data-theme="light"] #sim-logistics {
+  --lg-ui-surface: #f8faf3f5;
+  --lg-ui-edge: #30443336;
+  --lg-ui-muted: #4f6056;
+  --lg-ui-control: #30443309;
+  --lg-ui-highlight: #913d12;
+  --lg-ui-active: #f5dfcc;
+  --lg-ui-text: #25392e;
+  --lg-fast: #16748c;
+  --lg-double: #496d37;
+}
+#sim-logistics .lg-stage { position: relative; display: block; isolation: isolate; border: 0; border-radius: 0; background: var(--lg-land); }
+#sim-logistics #lg-map { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--lg-land); }
+.lg-glass { background: var(--lg-ui-surface); border: 1px solid var(--lg-ui-edge); border-radius: 12px; box-shadow: 0 4px 16px #10191425; }
+.lg-hud {
+  position: absolute;
+  inset: max(var(--lg-gap), env(safe-area-inset-top)) var(--lg-gap) auto;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  pointer-events: none;
+  font: 500 12px/1.3 var(--f-body);
+}
+.lg-hud-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 6px 8px;
+  pointer-events: auto;
+}
+.lg-transport, .lg-speed, .lg-menu-actions, .lg-home-nav { display: flex; align-items: center; gap: 4px; }
+.lg-transport { gap: 7px; }
+#sim-logistics .lg-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  min-width: 34px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  color: var(--lg-ui-text);
+  background: var(--lg-ui-control);
+  cursor: pointer;
+  font: 650 12px/1.15 var(--f-body) !important;
+  white-space: nowrap;
+}
+#sim-logistics .lg-control::before { content: none; }
+#sim-logistics .lg-control:hover { border-color: var(--lg-ui-edge); }
+#sim-logistics .lg-control:disabled { color: var(--lg-ui-muted); opacity: .46; cursor: default; }
+#sim-logistics .lg-control[aria-pressed="true"], #sim-logistics #lg-play {
+  background: var(--lg-ui-active);
+  color: var(--lg-ui-highlight);
+  border-color: color-mix(in srgb, var(--lg-ui-highlight) 42%, transparent);
+}
+#sim-logistics #lg-play { width: 40px; flex: 0 0 40px; padding: 0; }
+.lg-metrics { display: flex; justify-content: center; margin: 0; font-variant-numeric: tabular-nums; }
+.lg-metrics > div { min-width: 62px; padding: 1px 10px; border-inline-start: 1px solid var(--lg-ui-edge); }
+.lg-metrics dt { color: var(--lg-ui-muted); font-size: 10px; }
+.lg-metrics dd { margin: 1px 0 0; font: 700 17px/1.15 var(--f-mono); }
+#lg-score { color: var(--lg-ui-highlight); }
+.lg-week { display: grid; gap: 4px; min-width: 116px; border-inline-start: 1px solid var(--lg-ui-edge); padding-inline: 10px 2px; }
+.lg-week > div { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.lg-week small { color: var(--lg-ui-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#lg-progress { display: block; width: 100%; height: 5px; border: 0; border-radius: 4px; overflow: hidden; appearance: none; background: var(--lg-ui-edge); }
+#lg-progress::-webkit-progress-bar { background: transparent; }
+#lg-progress::-webkit-progress-value { background: var(--lg-ui-highlight); }
+#lg-progress::-moz-progress-bar { background: var(--lg-ui-highlight); }
+.lg-home { position: relative; z-index: 2; pointer-events: auto; }
+#sim-logistics .lg-home summary { list-style: none; width: 54px; height: 54px; background: var(--lg-ui-surface); border-color: var(--lg-ui-edge); border-radius: 12px; }
+.lg-home summary::-webkit-details-marker { display: none; }
+.invalid-track {
+  fill: none;
+  stroke: #fa514d;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 8 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+#sim-logistics .lg-menu-content {
+  inset: 0 auto auto calc(100% + 6px);
+  width: max-content;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+}
+#sim-logistics .lg-theme-float {
+  position: absolute;
+  z-index: 7;
+  left: max(var(--lg-gap), env(safe-area-inset-left));
+  bottom: max(var(--lg-gap), env(safe-area-inset-bottom));
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: var(--lg-ui-surface);
+  border: 1px solid var(--lg-ui-edge);
+}
+#thm-btn {
+  position: fixed;
+  left: max(8px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 8;
+  width: 38px;
+  min-width: 38px;
+  background: var(--panel);
+}
+.lg-mode #thm-btn { display: none; }
+@media (max-width: 410px) {
+  .lg-construction { padding-inline-start: 38px; }
+  #sim-logistics .lg-rail-tool { width: 47px; }
+}
+.lg-menu-content { position: absolute; inset: calc(100% + 8px) auto auto 0; width: min(270px, calc(100vw - 32px)); padding: 10px; display: grid; gap: 8px; }
+.lg-menu-meta { display: flex; justify-content: space-between; gap: 8px; }
+.lg-menu-content small { color: var(--lg-ui-muted); }
+.lg-home-nav > button, .lg-menu-actions > button { flex: 1; }
+.lg-industries {
+  justify-self: start;
+  min-height: 54px;
+  max-width: 100%;
+  max-height: min(42dvh, 210px);
+  padding: 8px 10px;
+  overflow: auto;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+.lg-industries h2 { color: var(--lg-ui-muted); font-size: 10px; font-weight: 600; }
+#lg-chains { display: grid; gap: 3px; padding: 0; margin: 4px 0 0; list-style: none; }
+.lg-chain, .lg-branches { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 5px; }
+.lg-chain-site { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.lg-chain-site::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--industry-color); }
+.lg-chain-arrow { color: var(--lg-ui-muted); }
+.lg-branches > :nth-child(n+2) { margin-inline-start: 4px; }
+.lg-construction {
+  position: absolute;
+  z-index: 4;
+  inset: auto var(--lg-gap) max(var(--lg-gap), env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  pointer-events: none;
+  font: 500 12px/1.25 var(--f-body);
+}
+.lg-event { width: fit-content; max-width: 100%; padding: 5px 9px; color: var(--lg-ui-muted); text-align: center; }
+.lg-build-bar { display: flex; gap: 5px; padding: 6px; pointer-events: auto; }
+#sim-logistics .lg-rail-tool { position: relative; width: 65px; height: 49px; padding: 0 0 6px; }
+.lg-rail-tool kbd, .lg-rail-tool b {
+  position: absolute;
+  font: 700 10px/1 var(--f-mono);
+  bottom: 4px;
+}
+.lg-rail-tool kbd { left: 5px; color: var(--lg-ui-muted); }
+.lg-rail-tool b { right: 5px; color: var(--lg-ui-text); }
+.lg-rail-tool b.lg-empty { color: var(--lg-alert); }
+.lg-rail-tool svg { width: 26px; height: 24px; }
+.lg-fast svg { color: var(--lg-fast); }
+.lg-double svg { color: var(--lg-double); }
+.lg-rail-tool:disabled svg { color: var(--lg-ui-muted); }
+.lg-bridge-count { display: inline-flex; gap: 5px; align-items: center; margin-inline-start: 1px; padding-inline: 8px 4px; border-inline-start: 1px solid var(--lg-ui-edge); }
+.lg-bridge-count svg { color: var(--lg-ui-muted); }
+#sim-logistics .lg-inspect { z-index: 5; inset: auto var(--lg-gap) calc(var(--lg-gap) + 90px) auto; color: var(--lg-ui-text); background: var(--lg-ui-surface); border-color: var(--lg-ui-edge); }
+#sim-logistics .lg-inspect span, #sim-logistics .lg-inspect small { color: var(--lg-ui-muted); }
+#sim-logistics .lg-tier-mark { font: 700 10px/1 var(--f-mono); paint-order: stroke; stroke: var(--lg-mini-bg); stroke-width: 3px; }
+#sim-logistics .lg-tier-module { pointer-events: none; stroke: var(--lg-roof); stroke-width: .8; }
+.lg-double-track { pointer-events: none; }
+#lg-map .lg-express-track { stroke: var(--lg-fast); stroke-width: 3.4; stroke-dasharray: 9 3 2 3; }
+#sim-logistics[data-scenario="hex"] #lg-gridfill { opacity: .18; }
+#sim-logistics[data-scenario="hex"] #lg-map.lg-building #lg-gridfill { opacity: .8; }
+#lg-modes { width: min(620px,calc(100vw - 24px)); max-height: 92dvh; margin: auto; padding: 0; border-radius: 14px; border: 1px solid var(--line-2); background: var(--panel); color: var(--fg); }
+#lg-modes::backdrop { background: #141b16bb; backdrop-filter: blur(4px); }
+#lg-modes-title { font-size: 23px; }
+.lg-mode-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 14px; }
+#lg-modes .lg-mode-list button { display: grid; justify-content: stretch; justify-items: start; text-align: left; gap: 6px; padding: 14px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel-2); font: 600 14px/1.3 var(--f-body)!important; cursor: pointer; }
+#lg-modes .lg-mode-list button::before { content: none; }
+#lg-modes .lg-mode-list button:hover { border-color: var(--accent); }
+.lg-mode-icon {
+  box-sizing: border-box;
+  width: 49px;
+  height: 39px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-lg-scenario="river"] .lg-mode-icon, [data-lg-scenario="delta"] .lg-mode-icon {
+  color: var(--lg-fast);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+[data-lg-scenario="hex"] .lg-mode-icon {
+  color: var(--lg-double);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.lg-mode-list span { color: var(--fg-2); font-size: 11px; }
+.lg-free-option { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; color: var(--fg-2); font-size: 13px; }
+
+@media (max-width: 900px) {
+  .lg-hud { gap: 5px; grid-template-columns: auto minmax(0,.38fr) minmax(0,.62fr); }
+  .lg-hud-bar { display: grid; width: 100%; grid-template-columns: auto minmax(0,1fr); gap: 5px; padding: 5px; }
+  .lg-metrics { grid-column: 1 / -1; grid-row: 2; border-top: 1px solid var(--lg-ui-edge); padding-top: 4px; }
+  .lg-metrics > div { min-width: 0; flex: 1; padding-inline: 6px; }
+  .lg-metrics > div:first-child { border-inline-start: 0; }
+  .lg-metrics dd { font-size: 12px; }
+  .lg-metrics dt { overflow: hidden; text-overflow: ellipsis; font-size: 8px; }
+  .lg-metrics > div:nth-child(2) { flex: 1.35; }
+  .lg-industries { padding: 6px; }
+  .lg-chain-site { font-size: 10px; }
+  .lg-week { min-width: 0; padding-inline: 5px 0; }
+  .lg-week > div { flex-wrap: wrap; gap: 1px 6px; }
+  .lg-week strong { font-size: 10px; }
+  #sim-logistics .lg-speed button { min-width: 27px; padding: 0 4px; }
+  #sim-logistics .lg-home summary { width: 40px; height: 42px; }
+  #sim-logistics .lg-rail-tool { width: 53px; }
+}
+@media (max-width: 480px) {
+  .lg-transport { grid-column: 1 / -1; }
+  .lg-week { grid-column: 1 / -1; border: 0; padding-inline: 4px; }
+  .lg-metrics > div { padding-inline: 3px; }
+}
+@media (max-width: 360px) {
+  .lg-transport { gap: 4px; }
+  #sim-logistics .lg-rail-tool { width: 48px; }
+  .lg-week > div { gap: 2px; }
+}
+@media (max-aspect-ratio: 4/5) {
+  #sim-logistics #lg-map {
+    inset: 50% auto auto 50%;
+    width: 100dvh;
+    height: 100dvw;
+    max-width: none;
+    max-height: none;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  #lg-map .lg-mini-timer, #lg-map .lg-tier-mark {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: rotate(-90deg);
+  }
+}

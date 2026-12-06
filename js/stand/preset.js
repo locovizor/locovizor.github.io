@@ -319,17 +319,13 @@
   }
 
   function swLocked(n){const s=SW[n],origin=n===1?'O':'I',branch=n===1?'C1':'C2';return trains.some(tr=>tr.trail.slice(-((tr.len-1)*GAP+1)).some(p=>(p.t===origin||p.t===branch)&&Math.hypot(p.x-s.x,p.y-s.y)<28));}
-  const sw1m=el$('sw1m'),sw2m=el$('sw2m'),sw1b=el$('sw1b'),sw2b=el$('sw2b');
+  const sw1m=el$('sw1m'),sw2m=el$('sw2m');
   function paintSw(){
     sw1m.classList.toggle('on',SW[1].div);sw2m.classList.toggle('on',SW[2].div);
     route1.classList.toggle('on',SW[1].div);route2.classList.toggle('on',SW[2].div);
-    sw1b.classList.toggle('diverging',SW[1].div);sw2b.classList.toggle('diverging',SW[2].div);
-    sw1b.textContent='Стрелка 1 · '+(SW[1].div?'на внутреннее кольцо':'прямо');
-    sw2b.textContent='Стрелка 2 · '+(SW[2].div?'на внешнее кольцо':'прямо');
   }
   const autoP=RL.dispatcherControl('auto-preset',on=>{
     autoClockP=0;autoApproachP.clear();
-    [sw1b,sw2b].forEach(b=>b.disabled=on);
     [sw1m,sw2m].forEach(m=>m.setAttribute('aria-disabled',String(on)));
     log('Автодиспетчер: '+(on?'включён':'выключен'));
   });
@@ -523,7 +519,7 @@
     });
     clearObstacle(false);
     place();
-    transport.park();
+    transport.resume();
     last=0;simT=0;logs.length=0;
     RL.resetCameraBoxes(cvItems);
     log('Готовый макет сброшен');
@@ -545,7 +541,6 @@
     log(cvOn?'Камера ИИ (CV): распознавание составов и габаритов включено':'Камера ИИ (CV) выключена');
   });
   el$('obs-btn').addEventListener('click',spawnObstacle);
-  sw1b.addEventListener('click',()=>userSw(1));sw2b.addEventListener('click',()=>userSw(2));
   [['sw1m',1],['sw2m',2]].forEach(([id,n])=>{
     const e=$(id);
     e.addEventListener('click',()=>userSw(n));
@@ -554,10 +549,10 @@
 
   const countP=el$('preset-count');
   countP.addEventListener('input',()=>{el$('preset-count-v').textContent=countP.value;});
-  countP.addEventListener('change',()=>{configurePreset(+countP.value);resetScene();el$('preset-count-note').textContent='Составы расставлены. Нажмите «Запуск».';});
+  countP.addEventListener('change',()=>{configurePreset(+countP.value);resetScene()});
   /* ---- boot ---- */
   configurePreset(3);place();paintSw();
-  log('Готово к запуску · нажмите «Запуск»');
+  transport.resume();
   ui();draw();
   RL.frameLoop(simPanel,frame,resetClock);
 })();

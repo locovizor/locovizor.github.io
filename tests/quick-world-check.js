@@ -8,3 +8,33 @@ for(const g of by.values())if(g.length<2)bad('group');}
 console.log(JSON.stringify({stats,total,groups,transitionTotal,transitionObjects,startMin,startMax,lakeGap,minZoneGap,fail:fail.slice(0,20),failCount:fail.length}));
 
 if(fail.length)process.exitCode=1;
+
+require('../js/logistics/scenarios.js');
+require('../js/logistics/lattice.js');
+require('../js/stand/builder-grid.js');
+const assert=require('node:assert/strict');
+const plain=create(1200,'plain'),river=create(1200,'river'),vertical=create(1202,'river'),delta=create(1200,'delta');
+assert.deepEqual(plain.rivers,[]);
+assert.deepEqual(plain.lakes,[]);
+assert.equal(river.rivers.length,1);
+assert.equal(delta.rivers.length,2);
+assert.deepEqual(delta.rivers,create(1200,'delta').rivers);
+const endDirection=world=>world.rivers[0].pts.at(-1).map((v,i)=>Math.abs(v-world.rivers[0].pts[0][i]));
+assert(endDirection(river)[0]>endDirection(river)[1]);
+assert(endDirection(vertical)[1]>endDirection(vertical)[0]);
+assert.notDeepEqual(LGScenarios.industry(1200,false),LGScenarios.industry(1201,false));
+assert.deepEqual(LGScenarios.industry(1200,false).mill,['town','port']);
+for(const row of [-3,0,1,14]){
+ const p=[6,row],links=LGLattice.neighbors(...p,true);
+ assert.equal(links.length,6);
+ for(const neighbor of links)assert(LGLattice.neighbors(...neighbor,true).some(([x,y])=>x===p[0]&&y===p[1]));
+ const points=links.map(link=>LGLattice.point(...link,true)),center=LGLattice.point(...p,true);
+ for(const from of points)assert.equal(points.filter(to=>LGLattice.canTurn(from,center,to)).length,3);
+ assert.deepEqual(LGLattice.nearest(...LGLattice.point(...p,true),true),p);
+}
+for(const from of LVBuilderGrid.dx.keys()){
+ const options=[...LVBuilderGrid.dx.keys()].filter(to=>LVBuilderGrid.canTurn(from,to));
+ assert.equal(options.length,3);
+ assert(!options.includes(from));
+}
+console.log('Procedural scenarios, branching industry and hex adjacency passed');

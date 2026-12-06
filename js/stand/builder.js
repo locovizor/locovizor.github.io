@@ -6,10 +6,21 @@
   const {NS,$,el$,svgEl,mmss,clamp}=RL;
 
   const MAX_CARS=8;
-  const CS=50,COLS=16,ROWS=9,W=COLS*CS,H=ROWS*CS;
-  const DX=[0,1,0,-1],DY=[-1,0,1,0];
+  const CS=50,W=800,H=450;
+  let COLS=16,ROWS=9;
+  const hexGrid=LVBuilderGrid;
+  let DX=[0,1,0,-1],DY=[-1,0,1,0], hex=false;
+  const opposite=dir=>[2,3,0,1,5,4][dir];
+  const dirs=()=>DX.keys();
+  const center=(r,c)=>hex?hexGrid.point(r,c):[c*CS+25,r*CS+25];
+  const inside=(r,c)=>{
+    if(r<0||c<0||r>=ROWS||c>=COLS)return false;
+    if(!hex)return true;
+    const [x,y]=center(r,c);
+    return x>=0&&x<=W&&y>=0&&y<=H;
+  };
   const MX=[25,50,25,0],MY=[0,25,50,25];
-  const NAMES=['С','В','Ю','З'];
+  const NAMES=['С','В','Ю','З','СВ','ЮЗ'];
   const QL=25*Math.PI/2;
   const LOOK=120,STEP=2,GAP=10,TRAILN=MAX_CARS*GAP+16;
   const tailLen=tr=>(tr.len-1)*GAP+12;
@@ -36,18 +47,46 @@
   tabB.addEventListener('click',()=>showTab(true));
 
   /* ---- track data ---- */
-  const ehor=new Uint8Array(ROWS*COLS),ever=new Uint8Array(ROWS*COLS);
-  const swSt={};let cells=[],swList=[],total=0,blkEls=[];
-
+  let track=new Set(),doubleEdges=new Set(),swSt={};
+  const layouts=new Map();
+  let cells=[],swList=[],total=0,blkEls=[];
+  const edgeId=(r,c,u,v)=>{
+    const a=r*COLS+c,b=u*COLS+v;
+    return a<b?a+'|'+b:b+'|'+a;
+  };
   function has(r,c,s){
-    if(s===0)return r>0&&!!ever[(r-1)*COLS+c];
-    if(s===2)return r<ROWS-1&&!!ever[r*COLS+c];
-    if(s===1)return c<COLS-1&&!!ehor[r*COLS+c];
-    return c>0&&!!ehor[r*COLS+c-1];
+    const u=r+DY[s],v=c+DX[s];
+    return inside(u,v)&&track.has(edgeId(r,c,u,v));
   }
-  function setEdge(r1,c1,r2,c2,v){if(r1===r2)ehor[r1*COLS+Math.min(c1,c2)]=v;else ever[Math.min(r1,r2)*COLS+c1]=v}
-  function eraseCell(r,c){for(let s=0;s<4;s++)if(has(r,c,s))setEdge(r,c,r+DY[s],c+DX[s],0)}
-  function clearAll(){ehor.fill(0);ever.fill(0);for(const k in swSt)delete swSt[k]}
+  function setEdge(r,c,u,v,value){
+    const id=edgeId(r,c,u,v);
+    if(!value){doubleEdges.delete(id);return track.delete(id)}
+    if(track.has(id))return false;
+    track.add(id);
+    return true;
+  }
+  function eraseCell(r,c){
+    let changed=false;
+    for(const dir of dirs())if(has(r,c,dir))changed=setEdge(r,c,r+DY[dir],c+DX[dir],0)||changed;
+    return changed;
+  }
+  function clearAll(){track.clear();doubleEdges.clear();for(const k in swSt)delete swSt[k]}
+  function switchPorts(open){
+    const first=open.find(d=>open.includes(opposite(d)))??open[0];
+    const second=open.includes(opposite(first))?opposite(first):open[1];
+    return [Math.min(first,second),Math.max(first,second),open.find(d=>d!==first&&d!==second)];
+  }
+  function trackPairs(open){
+    if(hex)return open.flatMap((from,i)=>open.slice(i+1)
+      .filter(to=>hexGrid.canTurn(from,to)).map(to=>[from,to]));
+    if(open.length===2)return [open];
+    if(open.length===3){
+      const [a,b,c]=switchPorts(open);
+      return [[a,b],[c,a],[c,b]];
+    }
+    return open.length===4?[[0,2],[1,3]]:[];
+  }
+  function isSwitch(open,pairs){return hex?pairs.length>1:open.length===3}
   function line(r1,c1,r2,c2){
     const dr=r2>r1?1:(r2<r1?-1:0),dc=c2>c1?1:(c2<c1?-1:0);let r=r1,c=c1;
     while(r!==r2||c!==c2){setEdge(r,c,r+dr,c+dc,1);r+=dr;c+=dc}
@@ -74,62 +113,67 @@
       [[1,1],[1,5],[2,5],[2,10],[1,10],[1,14],[4,14],[4,12],[7,12],[7,8],[6,8],[6,4],[7,4],[7,1],[1,1]],
       [[3,1],[3,3],[4,3],[4,7],[2,7]],[[4,7],[4,10],[6,10],[6,12]]]}
   ];
+  const hexExamples=[
+    {name:'Гексагональное кольцо',hint:'Плавный поворот на каждой вершине.',paths:[
+      [[1,4],[1,12],[3,12],[7,8],[7,0],[5,0],[1,4]]]},
+    {name:'Гексагональный обход',hint:'Кольцо с обходным перегоном и стрелками.',paths:[
+      [[2,4],[2,13],[4,13],[7,10],[7,1],[5,1],[2,4]],
+      [[4,13],[6,13],[7,12],[7,10]]]}
+  ];
   let exampleBag=[],lastExample=-1,activeExample=null;
   function markCustom(){activeExample=null;el$('c-example-name').textContent='Своя схема';}
   function expandPath(path){
     const out=[path[0]];
     for(let i=1;i<path.length;i++){
       let [r,c]=out.at(-1);const [rr,cc]=path[i];
-      if(r!==rr&&c!==cc)throw new Error('Non-orthogonal sample segment');
+      if(r!==rr&&c!==cc&&(!hex||rr-r!==c-cc))throw new Error('Invalid sample segment');
       while(r!==rr||c!==cc){r+=Math.sign(rr-r);c+=Math.sign(cc-c);out.push([r,c]);}
     }return out;
   }
   function exampleDir(a,b){return DY.findIndex((dy,i)=>dy===b[0]-a[0]&&DX[i]===b[1]-a[1]);}
   function loadSample(){
+    const samples=hex?hexExamples:examples;
     if(!exampleBag.length){
-      exampleBag=examples.map((_,i)=>i);
+      exampleBag=samples.map((_,i)=>i);
       for(let i=exampleBag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[exampleBag[i],exampleBag[j]]=[exampleBag[j],exampleBag[i]];}
       if(exampleBag[exampleBag.length-1]===lastExample){const n=exampleBag.length-1;[exampleBag[0],exampleBag[n]]=[exampleBag[n],exampleBag[0]];}
     }
-    lastExample=exampleBag.pop();const ex=examples[lastExample];clearAll();
+    lastExample=exampleBag.pop();
+    const sample=samples[lastExample];
+    const ex=hex?{...sample,paths:sample.paths.map(path=>path.map(([r,c])=>[r+2,c+7]))}:sample;
+    clearAll();
     for(const path of ex.paths)for(let i=1;i<path.length;i++)line(...path[i-1],...path[i]);
     const circuit=expandPath(ex.paths[0]).slice(0,-1);activeExample={circuit};
     // Align every junction on the initial circuit to its actual approach/exit,
     // including curved junctions. Other switches keep their straight route.
     for(let i=0;i<circuit.length;i++){
-      const p=circuit[i], [r,c]=p,open=[0,1,2,3].filter(d=>has(r,c,d));
-      if(open.length!==3)continue;
+      const p=circuit[i], [r,c]=p,open=[...dirs()].filter(d=>has(r,c,d));
+      const pairs=trackPairs(open);
+      if(!isSwitch(open,pairs))continue;
       const f=exampleDir(p,circuit[(i+circuit.length-1)%circuit.length]),t=exampleDir(p,circuit[(i+1)%circuit.length]);
-      const missing=[0,1,2,3].find(d=>!open.includes(d));
-      const a=Math.min((missing+1)%4,(missing+3)%4),b=Math.max((missing+1)%4,(missing+3)%4),cc=(missing+2)%4;
-      const state=[[a,b],[cc,a],[cc,b]].findIndex(pair=>pair.includes(f)&&pair.includes(t));
+      const state=pairs.findIndex(pair=>pair.includes(f)&&pair.includes(t));
       if(state>=0)swSt[r*COLS+c]=state;
     }
     const label=el$('c-example-name');label.textContent='';
-    const name=document.createElement('strong');name.textContent='Схема '+(lastExample+1)+' / '+examples.length+' · '+ex.name;
+    const name=document.createElement('strong');name.textContent='Схема '+(lastExample+1)+' / '+samples.length+' · '+ex.name;
     label.append(name,document.createElement('br'),document.createTextNode(ex.hint));
   }
 
   /* routing */
   function route(cell,f){
     if(!cell.op[f])return -2;
-    if(cell.deg===1)return -1;
-    if(cell.deg===2){for(let s=0;s<4;s++)if(s!==f&&cell.op[s])return s;return -2}
-    if(cell.deg===4)return (f+2)%4;
-    if(cell.deg===3){
-      const{a,b,cc,st}=cell;
-      if(st===0)return f===a?b:(f===b?a:-2);
-      if(st===1)return f===cc?a:(f===a?cc:-2);
-      return f===cc?b:(f===b?cc:-2);
-    }
-    return -2;
+    const options=cell.switchable?[cell.pairs[cell.st]]:cell.pairs;
+    const pair=options.find(link=>link.includes(f));
+    if(pair)return pair[0]===f?pair[1]:pair[0];
+    return cell.switchable&&cell.pairs.some(link=>link.includes(f))?-2:-1;
   }
-  function plen(f,t){return f<0||t<0?25:(t===(f+2)%4?CS:QL)}
+  function plen(f,t){if(hex)return hexGrid.curve(f,t).length;return f<0||t<0?25:(t===opposite(f)?CS:QL)}
   function lpt(f,t,u){
+    if(hex)return hexGrid.sample(f,t,u);
     let k,dx,dy;
     if(f<0){k=Math.min(1,u/25);return{x:25+(MX[t]-25)*k,y:25+(MY[t]-25)*k,a:Math.atan2(MY[t]-25,MX[t]-25)*180/Math.PI}}
     if(t<0){k=Math.min(1,u/25);return{x:MX[f]+(25-MX[f])*k,y:MY[f]+(25-MY[f])*k,a:Math.atan2(25-MY[f],25-MX[f])*180/Math.PI}}
-    if(t===(f+2)%4){k=Math.min(1,u/CS);dx=MX[t]-MX[f];dy=MY[t]-MY[f];return{x:MX[f]+dx*k,y:MY[f]+dy*k,a:Math.atan2(dy,dx)*180/Math.PI}}
+    if(t===opposite(f)){k=Math.min(1,u/CS);dx=MX[t]-MX[f];dy=MY[t]-MY[f];return{x:MX[f]+dx*k,y:MY[f]+dy*k,a:Math.atan2(dy,dx)*180/Math.PI}}
     const cx=(f===1||t===1)?CS:0,cy=(f===2||t===2)?CS:0;
     const a0=Math.atan2(MY[f]-cy,MX[f]-cx),a1=Math.atan2(MY[t]-cy,MX[t]-cx);let d=a1-a0;
     while(d>Math.PI)d-=2*Math.PI;
@@ -137,11 +181,48 @@
     const ang=a0+d*Math.min(1,u/QL),sg=d>0?1:-1;
     return{x:cx+25*Math.cos(ang),y:cy+25*Math.sin(ang),a:(ang+sg*Math.PI/2)*180/Math.PI};
   }
-  function gsample(st){const q=lpt(st.f,st.t,st.u);return{x:st.c*CS+q.x,y:st.r*CS+q.y,a:q.a,k:st.r*COLS+st.c,s:{r:st.r,c:st.c,f:st.f,t:st.t,u:st.u}}}
+  function gsample(st){
+    const q=trackPoint(st.r,st.c,st.f,st.t,st.u);
+    return{x:q.x+q.nx*q.offset,y:q.y+q.ny*q.offset,a:q.a,k:st.r*COLS+st.c,s:{r:st.r,c:st.c,f:st.f,t:st.t,u:st.u}};
+  }
+  function trackPoint(r,c,from,to,d){
+    const q=lpt(from,to,d),[x,y]=center(r,c),angle=q.a*Math.PI/180;
+    const wide=dir=>doubleEdges.has(edgeId(r,c,r+DY[dir],c+DX[dir]));
+    const start=wide(from<0?to:from)?6:0,end=wide(to<0?from:to)?6:0;
+    const mix=clamp(d/plen(from,to),0,1);
+    return {x:x+q.x-25,y:y+q.y-25,a:q.a,nx:-Math.sin(angle),ny:Math.cos(angle),offset:start+(end-start)*mix};
+  }
+  function trackDetails(r,c,from,to){
+    const length=plen(from,to),count=Math.max(1,Math.round(length/6));
+    const start=trackPoint(r,c,from,to,0),end=trackPoint(r,c,from,to,length);
+    const double=start.offset>0||end.offset>0;
+    const xy=(p,side)=>`${(p.x+p.nx*side).toFixed(2)} ${(p.y+p.ny*side).toFixed(2)}`;
+    let ties='',rails='';
+    for(let i=0;i<count;i++){
+      const p=trackPoint(r,c,from,to,(i+.5)*length/count);
+      const lanes=p.offset>4?[-p.offset,p.offset]:[0];
+      for(const lane of lanes){
+        const span=lanes.length===2?4.5:5.5+p.offset;
+        ties+=`M${xy(p,lane-span)}L${xy(p,lane+span)}`;
+      }
+    }
+    const steps=Math.max(2,Math.ceil(length/2));
+    for(const side of (double?[-1,1]:[1])){
+      for(const rail of [-2.4,2.4])for(let i=0;i<=steps;i++){
+        const p=trackPoint(r,c,from,to,i*length/steps);
+        rails+=(i===0?'M':'L')+xy(p,side*p.offset+rail);
+      }
+    }
+    return {ties,rails,double};
+  }
   function segD(r,c,f,t){
-    const ox=c*CS,oy=r*CS;
+    const [x,y]=center(r,c),ox=x-25,oy=y-25;
+    if(hex){
+      const [u,v]=hexGrid.port(f),[p,q]=hexGrid.port(t);
+      return 'M'+(x+u)+' '+(y+v)+(t<0?'L':'Q'+x+' '+y+' ')+(x+p)+' '+(y+q);
+    }
     if(t<0)return 'M'+(ox+MX[f])+' '+(oy+MY[f])+'L'+(ox+25)+' '+(oy+25);
-    if(t===(f+2)%4)return 'M'+(ox+MX[f])+' '+(oy+MY[f])+'L'+(ox+MX[t])+' '+(oy+MY[t]);
+    if(t===opposite(f))return 'M'+(ox+MX[f])+' '+(oy+MY[f])+'L'+(ox+MX[t])+' '+(oy+MY[t]);
     const cx=(f===1||t===1)?CS:0,cy=(f===2||t===2)?CS:0;
     const a0=Math.atan2(MY[f]-cy,MX[f]-cx),a1=Math.atan2(MY[t]-cy,MX[t]-cx);let d=a1-a0;
     while(d>Math.PI)d-=2*Math.PI;
@@ -149,28 +230,34 @@
     return 'M'+(ox+MX[f])+' '+(oy+MY[f])+'A25 25 0 0 '+(d>0?1:0)+' '+(ox+MX[t])+' '+(oy+MY[t]);
   }
   function conns(ce){
-    const o=[];
-    if(ce.deg===1){for(let s=0;s<4;s++)if(ce.op[s])o.push([s,-1])}
-    else if(ce.deg===2){let s1=-1,s2=-1;for(let s=0;s<4;s++)if(ce.op[s]){if(s1<0)s1=s;else s2=s}o.push([s1,s2])}
-    else if(ce.deg===3)o.push([ce.a,ce.b],[ce.cc,ce.a],[ce.cc,ce.b]);
-    else if(ce.deg===4)o.push([0,2],[1,3]);
-    return o;
+    const connected=new Set(ce.pairs.flat());
+    return [...ce.pairs,...[...dirs()].filter(dir=>ce.op[dir]&&!connected.has(dir)).map(dir=>[dir,-1])];
   }
 
   /* ---- SVG layers ---- */
   const svg=el$('cstage');
   const gGrid=svgEl('g',{},svg);
-  let gd='';
-  for(let i=0;i<=COLS;i++)gd+='M'+(i*CS)+' 0V'+H;
-  for(let i=0;i<=ROWS;i++)gd+='M0 '+(i*CS)+'H'+W;
-  svgEl('path',{d:gd,'class':'gridl'},gGrid);
+  function drawGrid(){
+    let d='';
+    if(hex){
+      for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)d+='M'+hexGrid.polygon(...center(r,c))+'Z';
+    }else{
+      for(let i=0;i<=COLS;i++)d+='M'+(i*CS)+' 0V'+H;
+      for(let i=0;i<=ROWS;i++)d+='M0 '+(i*CS)+'H'+W;
+    }
+    gridPath.setAttribute('d',d);
+  }
+  const gridPath=svgEl('path',{'class':'gridl'},gGrid);
   const bedP=svgEl('path',{'class':'bed','stroke-linecap':'round'},svg);
-  const tieP=svgEl('path',{'class':'tie'},svg);
+  const doubleBed=svgEl('path',{'class':'bed builder-double-bed','stroke-linecap':'round'},svg);
+  const tieP=svgEl('path',{'class':'builder-ties'},svg);
+  const doubleP=svgEl('path',{'class':'builder-double-rails'},svg);
   const clP=svgEl('path',{'class':'cl'},svg);
   const bufP=svgEl('path',{'class':'buf'},svg);
   const gBlk=svgEl('g',{},svg);
   const routeP=svgEl('path',{'class':'route on'},svg);
-  const hov=svgEl('rect',{width:CS,height:CS,'class':'hov',visibility:'hidden'},svg);
+  const invalidTurn=svgEl('path',{class:'invalid-track',visibility:'hidden'},svg);
+  const hov=svgEl('polygon',{'class':'hov',visibility:'hidden'},svg);
   const gTr=svgEl('g',{},svg);
   const gCv=svgEl('g',{id:'c-camera-overlay',hidden:'true'},svg);
   const gSw=svgEl('g',{},svg);
@@ -253,44 +340,50 @@
     cells=[];swList=[];
     for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
       const k=r*COLS+c;
-      const op=[has(r,c,0),has(r,c,1),has(r,c,2),has(r,c,3)];let deg=0;
-      for(let s=0;s<4;s++)if(op[s])deg++;
-      const ce={r,c,k,op,deg,a:-1,b:-1,cc:-1,st:0,num:0,mk:null,btn:null};
-      if(deg===3){
-        let m=0;for(let s=0;s<4;s++)if(!op[s])m=s;
-        const p1=(m+1)%4,p2=(m+3)%4;
-        ce.a=Math.min(p1,p2);ce.b=Math.max(p1,p2);ce.cc=(m+2)%4;
-        ce.st=swSt[k]||0;ce.num=swList.length+1;swList.push(ce);
+      const op=[...dirs()].map(s=>has(r,c,s)),open=[...dirs()].filter(s=>op[s]),deg=open.length;
+      const pairs=trackPairs(open),switchable=isSwitch(open,pairs);
+      const ce={r,c,k,op,deg,pairs,switchable,st:0,num:0,mk:null,btn:null};
+      if(switchable){
+        ce.st=(swSt[k]||0)%pairs.length;ce.num=swList.length+1;swList.push(ce);
       }
       cells[k]=ce;
     }
     drawTrack();
   }
-  function swText(ce){const pr=ce.st===0?[ce.a,ce.b]:(ce.st===1?[ce.cc,ce.a]:[ce.cc,ce.b]);return NAMES[pr[0]]+'–'+NAMES[pr[1]]}
+  function swText(ce){const pr=ce.pairs[ce.st];return NAMES[pr[0]]+'–'+NAMES[pr[1]]}
   function drawTrack(){
-    let dAll='',dBuf='';
+    let dAll='',dBuf='',ties='',single='',parallel='',wide='';
     gBlk.textContent='';blkEls=[];total=0;
     for(let i=0;i<cells.length;i++){
       const ce=cells[i];if(ce.deg<1)continue;
       total++;
       let dd='';const cs=conns(ce);
-      cs.forEach(p=>{dd+=segD(ce.r,ce.c,p[0],p[1])});
+      for(const [from,to] of cs){
+        const section=segD(ce.r,ce.c,from,to);
+        dd+=section;
+        const detail=trackDetails(ce.r,ce.c,from,to);
+        ties+=detail.ties;
+        if(detail.double){wide+=section;parallel+=detail.rails}else single+=detail.rails;
+      }
       dAll+=dd;
-      if(ce.deg===1){
-        let s=0;while(!ce.op[s])s++;
-        const cx=ce.c*CS+25,cy=ce.r*CS+25;
-        dBuf+=(s===0||s===2)?('M'+(cx-8)+' '+cy+'H'+(cx+8)):('M'+cx+' '+(cy-8)+'V'+(cy+8));
+      for(const [port,to] of cs){
+        if(to>=0)continue;
+        const [cx,cy]=center(ce.r,ce.c);
+        const [dx,dy]=hex?hexGrid.port(port):[DX[port],DY[port]];
+        const scale=8/Math.hypot(dx,dy),x=dy*scale,y=-dx*scale;
+        dBuf+=`M${cx-x} ${cy-y}L${cx+x} ${cy+y}`;
       }
       blkEls.push({k:ce.k,el:svgEl('path',{d:dd,'class':'blk'},gBlk)});
     }
-    bedP.setAttribute('d',dAll);tieP.setAttribute('d',dAll);clP.setAttribute('d',dAll);bufP.setAttribute('d',dBuf);
+    bedP.setAttribute('d',dAll);doubleBed.setAttribute('d',wide);tieP.setAttribute('d',ties);clP.setAttribute('d',single);doubleP.setAttribute('d',parallel);bufP.setAttribute('d',dBuf);
     gSw.textContent='';
     const list=el$('c-swl');list.textContent='';
     swList.forEach(ce=>{
       const g=svgEl('g',{'class':'swm',role:'button',tabindex:'0','aria-label':'Стрелка '+ce.num},gSw);
       const tt=svgEl('title',{},g);tt.textContent='Стрелка '+ce.num+': переключить';
-      svgEl('circle',{cx:ce.c*CS+25,cy:ce.r*CS+25,r:11},g);
-      const tx=svgEl('text',{x:ce.c*CS+25,y:ce.r*CS+29},g);tx.textContent=String(ce.num);
+      const [x,y]=center(ce.r,ce.c);
+      svgEl('circle',{cx:x,cy:y,r:11},g);
+      const tx=svgEl('text',{x,y:y+4},g);tx.textContent=String(ce.num);
       g.addEventListener('click',ev=>{if(mode==='run'||ev.detail===0)userSw(ce)});
       g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();userSw(ce)}});
       ce.mk=g;
@@ -308,7 +401,7 @@
   function paintSw(){
     let d='';
     swList.forEach(ce=>{
-      const pr=ce.st===0?[ce.a,ce.b]:(ce.st===1?[ce.cc,ce.a]:[ce.cc,ce.b]);
+      const pr=ce.pairs[ce.st];
       d+=segD(ce.r,ce.c,pr[0],pr[1]);
       ce.mk.classList.toggle('on',ce.st!==0);
       ce.btn.classList.toggle('diverging',ce.st!==0); ce.btn.setAttribute('aria-label','Стрелка '+ce.num);
@@ -329,7 +422,7 @@
       if(autoB.enabled||recovery.running||escapeB)return;
       if(unionOcc()[ce.k]){log('Стрелка '+ce.num+' занята составом, переключить нельзя');return}
     }
-    setSw(ce,(ce.st+1)%3);if(mode==='run'&&transport.paused)draw();
+    setSw(ce,(ce.st+1)%ce.pairs.length);if(mode==='run'&&transport.paused)draw();
   }
   /* ---- movement ---- */
   function adv(st,ds){
@@ -340,7 +433,7 @@
       if(u<L){st.u=u;return 0}
       const nr=st.r+DY[st.t],nc=st.c+DX[st.t];
       if(nr<0||nc<0||nr>=ROWS||nc>=COLS){st.u=L;return 1}
-      const nf=(st.t+2)%4,nt=route(cells[nr*COLS+nc],nf);
+      const nf=opposite(st.t),nt=route(cells[nr*COLS+nc],nf);
       if(nt===-2){st.u=L;return 2}
       u-=L;st.r=nr;st.c=nc;st.f=nf;st.t=nt;
     }
@@ -353,8 +446,8 @@
       if(st.f<0)return false;
       const pr=st.r+DY[st.f],pc=st.c+DX[st.f];
       if(pr<0||pc<0||pr>=ROWS||pc>=COLS)return false;
-      const pt=(st.f+2)%4,pcell=cells[pr*COLS+pc];let pf=-1;
-      for(let s=0;s<4;s++)if(s!==pt&&pcell.op[s]&&route(pcell,s)===pt){pf=s;break}
+      const pt=opposite(st.f),pcell=cells[pr*COLS+pc];let pf=-1;
+      for(const s of dirs())if(s!==pt&&pcell.op[s]&&route(pcell,s)===pt){pf=s;break}
       if(pf<0)return false;
       st.r=pr;st.c=pc;st.f=pf;st.t=pt;u+=plen(pf,pt);
     }
@@ -388,7 +481,7 @@
       if(d+remaining>maxLook)break;
       d+=remaining;
       if(st.t<0){res.dt=Math.max(0,d-fraction);res.why='тупик';break;}
-      const nr=st.r+DY[st.t],nc=st.c+DX[st.t],nf=(st.t+2)%4;
+      const nr=st.r+DY[st.t],nc=st.c+DX[st.t],nf=opposite(st.t);
       if(nr<0||nc<0||nr>=ROWS||nc>=COLS){res.dt=Math.max(0,d-fraction);res.why='тупик';break;}
       const nt=route(cells[nr*COLS+nc],nf);
       if(nt===-2){res.dt=Math.max(0,d-fraction);res.why='стрелка';break;}
@@ -404,9 +497,9 @@
       const k=st.r*COLS+st.c,tag=k+':'+st.f;if(seen.has(tag))break;seen.add(tag);
       d+=Math.max(0,plen(st.f,st.t)-st.u);
       if(d>175)break;
-      const r=st.r+DY[st.t],c=st.c+DX[st.t],f=(st.t+2)%4;
+      const r=st.r+DY[st.t],c=st.c+DX[st.t],f=opposite(st.t);
       if(r<0||c<0||r>=ROWS||c>=COLS)break;
-      const ce=cells[r*COLS+c];if(ce.deg===3)return {ce,f,d};
+      const ce=cells[r*COLS+c];if(ce.switchable)return {ce,f,d};
       const t=route(ce,f);if(t<0)break;st={r,c,f,t,u:0};
     }
     return null;
@@ -428,7 +521,7 @@
     for(const [k,req] of requests){
       const {ce,f,d,i}=req;if(occs.some(o=>o[k]))continue;
       const old=ce.st,candidates=[];
-      for(let state=0;state<3;state++){
+      for(let state=0;state<ce.pairs.length;state++){
         ce.st=state;if(route(ce,f)<0)continue;
         const p=clearanceB(i,occs,d);candidates.push({state,score:p.distance-(p.dead?70:0),distance:p.distance,dead:p.dead});
       }
@@ -446,39 +539,43 @@
     }
   }
   /* ---- spawn ---- */
-  function pickStart(){
-    const comp=new Array(ROWS*COLS).fill(undefined),sizes=[];
+  function pickStarts(){
+    const seen=new Set(),runs=[];
     for(let k=0;k<cells.length;k++){
-      if(cells[k].deg<1||comp[k]!==undefined)continue;
-      const id=sizes.length;sizes.push(0);const q=[k];comp[k]=id;
-      while(q.length){
-        const x=q.pop();sizes[id]++;const ce=cells[x];
-        for(let s=0;s<4;s++)if(ce.op[s]){const nk=(ce.r+DY[s])*COLS+ce.c+DX[s];if(comp[nk]===undefined){comp[nk]=id;q.push(nk)}}
+      if(cells[k].deg<1||seen.has(k))continue;
+      const queue=[k];seen.add(k);
+      for(let i=0;i<queue.length;i++){
+        const ce=cells[queue[i]];
+        for(const dir of dirs())if(ce.op[dir]){
+          const next=(ce.r+DY[dir])*COLS+ce.c+DX[dir];
+          if(!seen.has(next)){seen.add(next);queue.push(next)}
+        }
       }
-    }
-    let best=-1;
-    for(let i=0;i<sizes.length;i++)if(best<0||sizes[i]>sizes[best])best=i;
-    if(best<0)return null;
-    for(let k=0;k<cells.length;k++){
-      const ce=cells[k];
-      if(comp[k]===best&&ce.deg===2){
-        let f=-1,t=-1;
-        for(let s=0;s<4;s++)if(ce.op[s]){if(f<0)f=s;else t=s}
-        return{r:ce.r,c:ce.c,f,t,u:25};
+      if(runs.length%2)queue.reverse();
+      let best=[];
+      for(const index of queue){
+        const {r,c,op,deg,pairs}=cells[index];
+        if(deg!==2||!pairs.length)continue;
+        const ports=[...dirs()].filter(d=>op[d]);
+        for(const [f,t] of [ports,[...ports].reverse()]){
+          const path=trace({r,c,f,t});
+          if(path.length>best.length)best=path;
+        }
       }
+      if(best.length>=4)runs.push(best);
     }
-    return null;
+    return runs;
   }
   function trace(start){
     const out=[],seen={};let st={r:start.r,c:start.c,f:start.f,t:start.t},g=0;
     while(g++<400){
       const key=st.r+','+st.c+','+st.f;
       if(seen[key])break;
-      seen[key]=1;out.push({r:st.r,c:st.c,f:st.f,t:st.t,u:25});
+      seen[key]=1;out.push({r:st.r,c:st.c,f:st.f,t:st.t,u:plen(st.f,st.t)/2});
       if(st.t<0)break;
       const nr=st.r+DY[st.t],nc=st.c+DX[st.t];
       if(nr<0||nc<0||nr>=ROWS||nc>=COLS)break;
-      const nf=(st.t+2)%4,nt=route(cells[nr*COLS+nc],nf);
+      const nf=opposite(st.t),nt=route(cells[nr*COLS+nc],nf);
       if(nt===-2)break;
       st={r:nr,c:nc,f:nf,t:nt};
     }
@@ -531,9 +628,9 @@
     const sw=node.sw.slice();let target=null;
     if(dir>0&&st.t>=0&&st.u+STEP>=plen(st.f,st.t))target=cells[(st.r+DY[st.t])*COLS+st.c+DX[st.t]];
     if(dir<0&&st.f>=0&&st.u<STEP)target=cells[(st.r+DY[st.f])*COLS+st.c+DX[st.f]];
-    if(target&&target.deg===3){
-      const j=swList.indexOf(target),port=dir>0?(st.t+2)%4:(st.f+2)%4;
-      const prev=sw[j],choices=[pref,prev,0,1,2].filter((s,k,a)=>s>=0&&s<3&&a.indexOf(s)===k);
+    if(target?.switchable){
+      const j=swList.indexOf(target),port=dir>0?opposite(st.t):opposite(st.f);
+      const prev=sw[j],choices=[pref,prev,...target.pairs.keys()].filter((s,k,a)=>s>=0&&s<target.pairs.length&&a.indexOf(s)===k);
       let chosen=-1;
       for(const s of choices){if(s!==prev&&escapeOccupied(node.paths,target.k))continue;target.st=s;if(route(target,port)>=0){chosen=s;break;}}
       target.st=prev;if(chosen<0)return null;sw[j]=chosen;
@@ -642,21 +739,19 @@
       const ring=activeExample.circuit;
       for(let i=0;i<ring.length;i++){
         const p=ring[i], [r,c]=p,ce=cells[r*COLS+c];
-        if(ce.deg!==2)continue;
+        if(ce.deg!==2||!ce.pairs.length)continue;
         const f=exampleDir(p,ring[(i+ring.length-1)%ring.length]),t=exampleDir(p,ring[(i+1)%ring.length]);
-        const candidate={r,c,f,t,u:25},path=trace(candidate);
+        const candidate={r,c,f,t,u:plen(f,t)/2},path=trace(candidate);
         if(path.length===ring.length){
-          const end=path.at(-1);if(end.t>=0&&end.r+DY[end.t]===r&&end.c+DX[end.t]===c&&(end.t+2)%4===f){st0=candidate;break;}
+          const end=path.at(-1);if(end.t>=0&&end.r+DY[end.t]===r&&end.c+DX[end.t]===c&&opposite(end.t)===f){st0=candidate;break;}
         }
       }
     }
-    st0=st0||pickStart();if(!st0)return false;
-    const tr=trace(st0),n=tr.length;
-    if(n<4)return false;
-    const candidates=tr.filter(eligible).map(s=>{const trail=mkTrail(s);let len=initLen;
+    const runs=st0?[trace(st0)]:pickStarts();
+    const candidates=runs.flatMap((run,group)=>run.filter(eligible).map(s=>{const trail=mkTrail(s);let len=initLen;
       let available=0;for(let k=trail.length-1;k>0;k--){if(Math.hypot(trail[k].x-trail[k-1].x,trail[k].y-trail[k-1].y)<.001)break;available++;}
       len=Math.min(len,1+Math.floor(available/GAP));
-      const cars=Array.from({length:len},(_,k)=>trail[trail.length-1-k*GAP]);return {s,trail,len,cars};});
+      const cars=Array.from({length:len},(_,k)=>trail[trail.length-1-k*GAP]);return {s,trail,len,cars,group};}));
     const chosen=[];
     for(let j=0;j<requestedCount;j++){
       let best=null,bestScore=-1;
@@ -664,12 +759,13 @@
         // Keep both vehicles and their initial blocks apart; never spawn on top of another consist.
         let gap=Infinity;for(const other of chosen)for(const a of c.cars)for(const b of other.cars)gap=Math.min(gap,Math.hypot(a.x-b.x,a.y-b.y));
         if(gap<34)continue;
-        const score=chosen.length?gap:1;if(score>bestScore){bestScore=score;best=c;}}
+        const separate=!chosen.some(other=>other.group===c.group);
+        const score=chosen.length?gap+(separate?10000:0):1;if(score>bestScore){bestScore=score;best=c;}}
       if(!best)break;chosen.push(best);
     }
     if(!chosen.length)return false;
     trains=chosen.map((c,j)=>{const s=c.s,d=DEFS[j];return {def:d,name:d.name,auto:d.auto,vmax:d.vmax,len:c.len,
-      st:{r:s.r,c:s.c,f:s.f,t:s.t,u:25},trail:c.trail,
+      st:{...s},trail:c.trail,
       speed:d.auto?100:55,v:0,vSm:0,acc:0,wait:false,why:'',by:-1,waitT:0};});
     trains.forEach(tr=>{
       recovery.reset(tr);
@@ -756,7 +852,7 @@
     if(p.s&&q.s&&p.s.r===q.s.r&&p.s.c===q.s.c&&p.s.f===q.s.f&&p.s.t===q.s.t){
       return gsample({...p.s,u:lerp(p.s.u,q.s.u,f)});
     }
-    if(p.s&&q.s&&p.s.t>=0&&q.s.r===p.s.r+DY[p.s.t]&&q.s.c===p.s.c+DX[p.s.t]&&q.s.f===(p.s.t+2)%4){
+    if(p.s&&q.s&&p.s.t>=0&&q.s.r===p.s.r+DY[p.s.t]&&q.s.c===p.s.c+DX[p.s.t]&&q.s.f===opposite(p.s.t)){
       const left=Math.max(0,plen(p.s.f,p.s.t)-p.s.u),d=(left+q.s.u)*f;
       return d<=left?gsample({...p.s,u:p.s.u+d}):gsample({...q.s,u:d-left});
     }
@@ -856,8 +952,6 @@
     RL.resetCameraBoxes(cvItems);cvItems.forEach(cv=>{cv.anchor=null;cv.warn=null;});
     rebuildRows();
     setMode('run');
-    el$('builder-count-v').textContent=trains.length===requestedCount?String(requestedCount):trains.length+' / '+requestedCount;
-    el$('builder-count-note').textContent=trains.length<requestedCount?'На текущем пути помещается '+trains.length+' из '+requestedCount+' составов.':'Изменение числа поездов расставляет составы заново.';
     log(reset?'Движение сброшено. Схема пути сохранена':'Диспетчерская запущена. Составы по '+initLen+' ваг.');
     draw();
   }
@@ -874,58 +968,93 @@
   });
   function setTool(t){
     tool=t;
-    el$('c-draw').classList.toggle('pri',t==='draw');el$('c-erase').classList.toggle('pri',t==='erase');
-    el$('c-draw').setAttribute('aria-pressed',String(t==='draw'));el$('c-erase').setAttribute('aria-pressed',String(t==='erase'));
+    for(const kind of ['draw','double','erase']){
+      const button=el$('c-'+kind);
+      button.classList.toggle('pri',t===kind);button.setAttribute('aria-pressed',String(t===kind));
+    }
   }
 
   /* ---- pointer drawing ---- */
-  let activePointer=null,strokeTool='draw',strokeButton=0,strokeMoved=false,startSwitch=null;
+  let activePointer=null,strokeTool='draw',strokeButton=0,strokeMoved=false,startSwitch=null,strokeFrom=null,invalidTimer;
   function cellAt(ev){
     const matrix=svg.getScreenCTM();if(!matrix)return null;
     const p=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(matrix.inverse());
+    if(hex){const cell=hexGrid.cellAt(p.x,p.y,ROWS,COLS);return cell&&inside(cell.r,cell.c)?cell:null}
     const c=Math.floor(p.x/CS),r=Math.floor(p.y/CS);
     if(c<0||r<0||c>=COLS||r>=ROWS)return null;
     return{r,c};
   }
   function showHover(p){
     if(!p||mode!=='build'){hov.setAttribute('visibility','hidden');return}
-    hov.setAttribute('x',p.c*CS);hov.setAttribute('y',p.r*CS);hov.setAttribute('visibility','visible');
+    const [x,y]=center(p.r,p.c);
+    const points=hex?hexGrid.polygon(x,y):[[x-25,y-25],[x+25,y-25],[x+25,y+25],[x-25,y+25]].map(p=>p.join(' ')).join(' ');
+    hov.setAttribute('points',points);hov.setAttribute('visibility','visible');
   }
   function refreshEdit(){markCustom();rebuild();hideAlert();ui();}
+  function canExtend(from,to){
+    const dir=exampleDir([from.r,from.c],[to.r,to.c]);
+    const open=[...dirs()].filter(d=>has(from.r,from.c,d));
+    return !open.length||open.some(d=>hexGrid.canTurn(d,dir));
+  }
+  function canAddEdge(a,b){
+    return !hex||track.has(edgeId(a.r,a.c,b.r,b.c))||canExtend(a,b)&&canExtend(b,a);
+  }
+  function drawDouble(a,b){
+    const built=setEdge(a.r,a.c,b.r,b.c,1);
+    const id=edgeId(a.r,a.c,b.r,b.c);
+    if(doubleEdges.has(id))return built;
+    doubleEdges.add(id);
+    return true;
+  }
+  function rejectTurn(a,b){
+    invalidTurn.setAttribute('d',`M${center(a.r,a.c).join(' ')}L${center(b.r,b.c).join(' ')}`);
+    invalidTurn.setAttribute('visibility','visible');
+    clearTimeout(invalidTimer);
+    invalidTimer=setTimeout(()=>invalidTurn.setAttribute('visibility','hidden'),700);
+  }
   function walkTo(p){
     if(!lastC){lastC=p;if(strokeTool==='erase'){eraseCell(p.r,p.c);refreshEdit();}return;}
-    let ch=false,guard=0;
+    let ch=false,blockedTurn=false,guard=0;
     while((lastC.r!==p.r||lastC.c!==p.c)&&guard++<ROWS+COLS){
-      const dr=p.r-lastC.r,dc=p.c-lastC.c;let nr=lastC.r,nc=lastC.c;
-      if(Math.abs(dc)>=Math.abs(dr))nc+=dc>0?1:-1;else nr+=dr>0?1:-1;
-      if(strokeTool==='draw'){
-        const dir=DX.findIndex((x,i)=>x===nc-lastC.c&&DY[i]===nr-lastC.r);
-        if(!has(lastC.r,lastC.c,dir)){setEdge(lastC.r,lastC.c,nr,nc,1);ch=true;}
-      }else{
-        if([0,1,2,3].some(d=>has(nr,nc,d))){eraseCell(nr,nc);ch=true;}
+      const distance=({r,c})=>{
+        const dr=p.r-r,dc=p.c-c;
+        return hex?Math.max(Math.abs(dr),Math.abs(dc),Math.abs(dr+dc)):Math.abs(dr)+Math.abs(dc);
+      };
+      const next=[...dirs()].map(d=>({r:lastC.r+DY[d],c:lastC.c+DX[d]}))
+        .filter(({r,c})=>inside(r,c)).sort((a,b)=>distance(a)-distance(b))[0];
+      if(strokeTool==='erase')ch=eraseCell(next.r,next.c)||ch;
+      else{
+        const from=strokeFrom&&exampleDir([lastC.r,lastC.c],[strokeFrom.r,strokeFrom.c]);
+        const to=exampleDir([lastC.r,lastC.c],[next.r,next.c]);
+        if(hex&&((strokeFrom&&!hexGrid.canTurn(from,to))||!canAddEdge(lastC,next))){rejectTurn(lastC,next);blockedTurn=true;break}
+        const changed=strokeTool==='double'?drawDouble(lastC,next):setEdge(lastC.r,lastC.c,next.r,next.c,1);
+        invalidTurn.setAttribute('visibility','hidden');
+        ch=changed||ch;
+        strokeFrom=lastC;
       }
-      lastC={r:nr,c:nc};strokeMoved=true;
+      lastC=next;strokeMoved=true;
     }
     if(ch)refreshEdit();
+    if(blockedTurn)showAlert('На гексах проложите обход. За один поворот можно изменить направление только на 60°.');
   }
   svg.addEventListener('contextmenu',ev=>{if(mode==='build')ev.preventDefault()});
   svg.addEventListener('pointerdown',ev=>{
     if(mode!=='build'||drawing||![0,2].includes(ev.button))return;
     const p=cellAt(ev);if(!p)return;
-    // Mouse buttons always select the action; toolbar remains for touch/pen.
-    strokeTool=ev.pointerType==='mouse'?(ev.button===2?'erase':'draw'):(ev.button===2?'erase':tool);
+    strokeTool=ev.button===2?'erase':tool;
+    strokeFrom=null;invalidTurn.setAttribute('visibility','hidden');
     strokeButton=ev.button===2?2:1;activePointer=ev.pointerId;strokeMoved=false;
     startSwitch=strokeTool==='draw'&&ev.target.closest?.('.swm')?cells[p.r*COLS+p.c]:null;
     drawing=true;lastC=p;
     try{svg.setPointerCapture(ev.pointerId)}catch(e){}
     ev.preventDefault();
-    if(strokeTool==='erase'&&[0,1,2,3].some(d=>has(p.r,p.c,d))){eraseCell(p.r,p.c);refreshEdit();}
+    if(strokeTool==='erase'&&eraseCell(p.r,p.c))refreshEdit();
   });
   svg.addEventListener('pointermove',ev=>{
     const p=cellAt(ev);showHover(p);
     if(!drawing||activePointer!==ev.pointerId)return;
     if(ev.pointerType==='mouse'&&!(ev.buttons&strokeButton)){endDraw();return;}
-    if(p)walkTo(p);else{lastC=null;strokeMoved=true;}
+    if(p)walkTo(p);else{lastC=null;strokeFrom=null;strokeMoved=true;}
   });
   function endDraw(ev){
     if(ev&&ev.pointerId!==activePointer)return;
@@ -942,16 +1071,28 @@
   tabP.addEventListener('click',()=>endDraw());el$('tab-logistics').addEventListener('click',()=>endDraw());
 
   /* ---- controls ---- */
+  el$('c-grid').addEventListener('change',event=>{
+    if(mode!=='build')return;
+    endDraw();
+    const label=el$('c-example-name');
+    layouts.set(hex,{track,doubleEdges,swSt,activeExample,label:label.textContent});
+    hex=event.target.value==='hex';
+    COLS=hex?33:16;ROWS=hex?15:9;
+    exampleBag=[];lastExample=-1;
+    DX=hex?hexGrid.dx:[0,1,0,-1];DY=hex?hexGrid.dy:[-1,0,1,0];
+    svg.dataset.grid=hex?'hex':'square';
+    const saved=layouts.get(hex);
+    if(saved)({track,doubleEdges,swSt,activeExample,label:label.textContent}=saved);
+    else{track=new Set();doubleEdges=new Set();swSt={};loadSample()}
+    hov.setAttribute('visibility','hidden');
+    drawGrid();rebuild();hideAlert();ui();
+  });
   el$('c-draw').addEventListener('click',()=>setTool('draw'));
+  el$('c-double').addEventListener('click',()=>setTool('double'));
   el$('c-erase').addEventListener('click',()=>setTool('erase'));
   el$('c-sample').addEventListener('click',()=>{if(mode!=='build')return;endDraw();loadSample();rebuild();hideAlert();ui()});
   el$('c-clear').addEventListener('click',()=>{if(mode!=='build')return;endDraw();clearAll();markCustom();rebuild();hideAlert();ui()});
   cModeBtn.addEventListener('click',()=>{if(mode==='build')tryRun();else setMode('build')});
-  const countB=el$('builder-count');
-  countB.addEventListener('input',()=>{el$('builder-count-v').textContent=countB.value;});
-  countB.addEventListener('change',()=>{requestedCount=+countB.value;if(mode==='run'){
-    swList.forEach((ce,idx)=>{if(initialSwitches[idx]!==undefined){ce.st=initialSwitches[idx];swSt[ce.k]=ce.st;}});paintSw();tryRun(true);
-  }else el$('builder-count-note').textContent='Число составов будет учтено при запуске.';});
   initLenEl.addEventListener('input',()=>{initLen=+initLenEl.value;el$('c-init-lenv').textContent=initLen+' ваг.'});
   const cCvBtn=el$('c-cv-btn');
   cCvBtn.addEventListener('click',()=>{
@@ -972,7 +1113,7 @@
     uiT+=dt;if((wasRunning&&!running)||uiT>.2){uiT=0;if(running||wasRunning)ui();}wasRunning=running;
   }
 
-  loadSample();rebuild();setTool('draw');setMode('build');cCvBtn.click();
+  drawGrid();loadSample();rebuild();setTool('draw');setMode('build');cCvBtn.click();
   RL.frameLoop(simB,frame,resetClock);
 })();
 

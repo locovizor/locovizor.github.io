@@ -101,7 +101,9 @@ const RL = window.RL;
       if (ready) started = false;
       if (!value) started = true;
       paused = value;
-      pauseButton.textContent = paused ? (started ? 'Продолжить' : 'Запуск') : 'Пауза'; pauseButton.setAttribute('aria-label',pauseButton.textContent); pauseButton.classList.toggle('is-paused',paused);
+      const label = paused ? (started ? 'Продолжить' : 'Запуск') : 'Пауза';
+      if(!pauseButton.classList.contains('icon-only'))pauseButton.textContent=label;
+      pauseButton.setAttribute('aria-label',label);pauseButton.title=label;pauseButton.classList.toggle('is-paused',paused);
       live.classList.toggle('paused', paused);
       live.lastChild.textContent = paused ? (started ? 'Пауза' : 'Готов к запуску') : 'Симуляция';
     }
@@ -110,7 +112,7 @@ const RL = window.RL;
       log(paused ? 'Движение поставлено на паузу' : 'Движение продолжено');
     });
     controls.querySelector('[data-action="stop"]').addEventListener('click', stop);
-    controls.querySelector('[data-action="reset"]').addEventListener('click', reset);
+    controls.querySelector('[data-action="reset"]')?.addEventListener('click', reset);
     setPaused(true, true);
     return { get paused() { return paused; }, resume: () => setPaused(false), park: () => setPaused(true, true) };
   }

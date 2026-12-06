@@ -2,12 +2,19 @@
 
 <html data-theme="dark" lang="ru">
 <head>
- <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>
-<title>ЛокоВизор</title>
-
-
+<title>ЛокоВизор — железнодорожный симулятор и игра про логистику</title>
+<meta name="description" content="Стройте железные дороги, соединяйте предприятия и доставляйте грузы. В ЛокоВизоре также есть готовый макет и конструктор путей с управлением поездами.">
+<link rel="canonical" href="https://locovizor.github.io/">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:title" content="ЛокоВизор — железнодорожный симулятор">
+<meta property="og:description" content="Стройте железные дороги, соединяйте предприятия и управляйте движением поездов.">
+<meta property="og:url" content="https://locovizor.github.io/">
+<meta property="og:image" content="https://locovizor.github.io/preview.png">
+<meta name="twitter:card" content="summary_large_image">
 
 <!-- styles/tokens.css -->
 <link rel="stylesheet" href="css/tokens.css">
@@ -32,9 +39,25 @@
 <link rel="stylesheet" href="css/obstacle.css" id="cv-obstacle-refined">
 <link rel="stylesheet" href="css/entry.css" id="stand-entry-transition">
 <link rel="stylesheet" href="css/cv-anchor.css" id="cv-anchor-lock">
+<link rel="stylesheet" href="css/zoom.css">
 <link rel="stylesheet" href="css/logistics.css" id="logistics-style">
+<link rel="stylesheet" href="css/logistics-hud.css">
 </head>
 <body>
+<svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="ui-home" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
+ <symbol id="ui-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+ <symbol id="ui-layout" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="5"/><rect x="7" y="8" width="10" height="8" rx="3"/></symbol>
+ <symbol id="ui-builder" viewBox="0 0 24 24"><path d="M4 20l4-1L20 7l-3-3L5 16zM14 7l3 3"/></symbol>
+ <symbol id="ui-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 1-1 1-1 2m0 3h.01"/></symbol>
+ <symbol id="ui-new" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></symbol>
+ <symbol id="ui-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></symbol>
+ <symbol id="ui-single" viewBox="0 0 28 24"><path d="M2 8h24M2 16h24M5 5v14m6-14v14m6-14v14m6-14v14"/></symbol>
+ <symbol id="ui-fast" viewBox="0 0 28 24"><path d="M2 7h7M2 17h7m11-10h6m-6 10h6M15 2l-6 11h6l-2 9 8-12h-6z"/></symbol>
+ <symbol id="ui-double" viewBox="0 0 28 24"><path d="M2 4h24M2 9h24M2 15h24M2 20h24M6 2v9m8-9v9m8-9v9M6 13v9m8-9v9m8-9v9"/></symbol>
+ <symbol id="ui-erase" viewBox="0 0 28 24"><path d="M7 19L3 15 15 3l8 8-8 8zm2-10 8 8M14 19h12"/></symbol>
+ <symbol id="ui-bridge" viewBox="0 0 28 24"><path d="M2 7h24M5 4v13m18-13v13M5 14c4-8 14-8 18 0M2 20q3-4 6 0t6 0 6 0 6 0"/></symbol>
+</svg>
 <div id="stand-intro" role="button" tabindex="0" aria-label="Пропустить заставку">
 <div class="intro-shell">
 <svg class="intro-brand" shape-rendering="geometricPrecision" viewBox="0 0 963 598" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ЛокоВизор">
@@ -97,16 +120,15 @@
 <span aria-label="АТП вкл" class="sys on" data-sys="atp"><i></i>Автозащита<b>вкл</b></span>
 <span aria-label="CV выкл" class="sys" data-sys="cv"><i></i>ИИ-камера<b>выкл</b></span>
 </div>
-<div class="top-tools">
-
-<button aria-label="Переключить тему пульта" class="tool-btn" id="thm-btn" data-short="Тема" title="Сменить тему" type="button">Тема: ночь</button>
-<button aria-label="Полноэкранный режим" class="tool-btn" id="fullscreen-btn" data-short="Экран" title="Полноэкранный режим" type="button"></button></div>
 </div>
 </header>
+<button aria-label="Сменить тему" class="tool-btn icon-only" id="thm-btn" title="Сменить тему" type="button"><svg aria-hidden="true"><use href="#ui-sun"/></svg></button>
 <main id="top">
 
 <section aria-labelledby="sim-title" class="band tight">
 <div class="wrap">
+<h1 id="sim-title" class="visually-hidden">ЛокоВизор — железнодорожный симулятор</h1>
+<noscript><p>Включите JavaScript, чтобы запустить симулятор, построить железную дорогу и доставлять грузы между предприятиями.</p></noscript>
 <div class="sim-head" style="display:none!important">
 
 
@@ -156,37 +178,24 @@
 </div>
 <aside aria-label="Пульт управления" class="panel">
 <div aria-label="Управление движением" class="btns panel-transport" id="preset-transport" role="group">
-<button aria-label="Стоп" class="btn" data-action="stop" type="button">Стоп</button>
-<button aria-label="Пауза" class="btn pri" data-action="pause" type="button">Пауза</button>
-<button aria-label="Сброс" class="btn" data-action="reset" type="button">Сброс</button>
+<button aria-label="Стоп" class="btn icon-only" data-action="stop" title="Стоп" type="button"><svg aria-hidden="true"><use href="#ui-stop"/></svg></button>
+<button aria-label="Пауза" class="btn pri icon-only stand-play" data-action="pause" type="button"><i aria-hidden="true"></i></button>
 </div>
-<div class="dispatch-control"><button class="btn dispatch-toggle" id="auto-preset" type="button" aria-pressed="false" aria-label="Автодиспетчер" aria-describedby="auto-preset-note"><span class="dispatch-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M4 5h16M8 5v14M8 12l8-7M8 12l8 7"/><circle cx="8" cy="12" r="2" fill="var(--control)"/></svg>Автодиспетчер</span><span class="dispatch-state">Выкл</span></button><p class="dispatch-note" id="auto-preset-note">Стрелки: ручное управление</p></div>
+<div class="dispatch-control"><button class="btn dispatch-toggle" id="auto-preset" type="button" aria-pressed="false" aria-label="Автодиспетчер" aria-describedby="auto-preset-note"><span class="dispatch-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M4 5h16M8 5v14M8 12l8-7M8 12l8 7"/><circle cx="8" cy="12" r="2" fill="var(--control)"/></svg>Автодиспетчер</span><span class="dispatch-state">Выкл</span></button><p class="visually-hidden" id="auto-preset-note"></p></div>
 <div aria-label="Разделы пульта" class="panel-tabs" role="tablist">
 <button aria-label="Составы" aria-selected="true" class="ptab on" data-ptab="drive" role="tab" type="button">Составы</button>
-<button aria-label="Путь" aria-selected="false" class="ptab" data-ptab="route" role="tab" type="button">Путь</button>
 <button aria-label="Камера и путь" aria-selected="false" class="ptab" data-ptab="sense" role="tab" type="button">ИИ и путь</button>
 <button aria-label="Журнал" aria-selected="false" class="ptab" data-ptab="log" role="tab" style="display:none!important" type="button">Журнал</button>
 </div>
 <div class="panel-body">
 <div aria-label="Составы" class="pane on" data-pane="drive" role="tabpanel">
 <div class="field">
-<p class="stand-heading">Управление составами</p>
-<div class="lv-count"><div class="row between"><label for="preset-count">Количество поездов</label><span class="val" id="preset-count-v" aria-live="polite">3</span></div><input id="preset-count" type="range" min="1" max="6" step="1" value="3"/><p class="stand-hint" id="preset-count-note">Изменение числа поездов расставляет составы заново.</p></div><ul class="tstate" id="tstate"></ul>
-</div>
-</div>
-<div aria-label="Путь" class="pane" data-pane="route" role="tabpanel">
-<div class="field">
-<p class="stand-heading">Переключение стрелок</p>
-<div class="btns col">
-<button aria-label="Стрелка 1" class="btn" id="sw1b" type="button">Стрелка 1</button>
-<button aria-label="Стрелка 2" class="btn" id="sw2b" type="button">Стрелка 2</button>
-</div>
+<div class="lv-count"><div class="row between"><label for="preset-count">Количество поездов</label><span class="val" id="preset-count-v" aria-live="polite">3</span></div><input id="preset-count" type="range" min="1" max="6" step="1" value="3"/></div><ul class="tstate" id="tstate"></ul>
 </div>
 </div>
 <div aria-label="Камера и путь" class="pane" data-pane="sense" role="tabpanel">
 <div class="field">
 <p class="stand-heading">Компьютерное зрение</p>
-<p class="stand-hint">Включите рамки распознавания или создайте помеху на пути.</p>
 <button aria-label="Камера ИИ" aria-pressed="false" class="btn" id="cv-btn" type="button">Камера ИИ: выкл</button>
 <button aria-pressed="false" class="btn" id="obs-btn" type="button">Создать помеху</button><p class="stand-hint" id="obs-btn-note" aria-live="polite">Свободный путь · нет помех</p>
 </div>
@@ -233,12 +242,13 @@
 </div>
 <div class="panel-body">
 <div id="builder-drive" class="pane on" data-pane="drive" role="tabpanel" aria-label="Построение и составы">
-<div class="lv-count"><div class="row between"><label for="builder-count">Количество поездов</label><span class="val" id="builder-count-v" aria-live="polite">3</span></div><input id="builder-count" type="range" min="1" max="6" step="1" value="3"/><p class="stand-hint" id="builder-count-note">Изменение числа поездов расставляет составы заново.</p></div><div class="field" id="c-edit">
+<div class="field" id="c-edit">
 <p class="stand-heading">Построение дороги</p>
-<p class="stand-hint">ЛКМ — путь · ПКМ — стирание</p>
+<label class="builder-grid-choice" for="c-grid">Сетка <select id="c-grid"><option value="square">Квадраты</option><option value="hex">Гексагоны</option></select></label>
 <div class="btns">
-<button aria-label="Рисовать" aria-pressed="true" class="btn pri" id="c-draw" title="Инструмент для сенсорного экрана; на мыши — ЛКМ" type="button">Рисовать</button>
-<button aria-label="Стереть" aria-pressed="false" class="btn" id="c-erase" title="Инструмент для сенсорного экрана; на мыши — ПКМ" type="button">Стереть</button>
+<button aria-label="Однопутный перегон" aria-pressed="true" class="btn pri icon-only" id="c-draw" title="Однопутный перегон" type="button"><svg aria-hidden="true"><use href="#ui-single"/></svg></button>
+<button aria-label="Двухпутный перегон" aria-pressed="false" class="btn icon-only" id="c-double" title="Проведите прямой двухпутный перегон" type="button"><svg aria-hidden="true"><use href="#ui-double"/></svg></button>
+<button aria-label="Стереть" aria-pressed="false" class="btn icon-only" id="c-erase" title="Стереть" type="button"><svg aria-hidden="true"><use href="#ui-erase"/></svg></button>
 </div>
 <div class="btns">
 <button aria-label="Пример" class="btn" id="c-sample" title="Следующая случайная схема из шести" type="button">Пример ↻</button>
@@ -262,50 +272,93 @@
 </aside>
 </div>
 <div id="sim-logistics" class="console" role="tabpanel" aria-labelledby="tab-logistics" hidden>
- <div><div class="stage lg-stage">
-  <div class="stage-head"><span class="stage-code">Грузовой регион <span id="lg-region">01</span></span><span class="stage-live" id="lg-live"><i></i><span>Пауза</span></span><div class="btns lg-view-tools"><button id="lg-clean" class="btn" type="button" aria-pressed="false" title="Скрыть индикаторы и резервирование; предупреждения остаются">Чистый вид</button><button id="lg-photo" class="btn" type="button" title="Сохранить весь регион как PNG">Снимок</button></div></div>
+ <div class="stage lg-stage" id="lg-stage" inert>
   <svg id="lg-map" viewBox="0 0 720 440" role="group" aria-label="Карта грузового региона. Рисуйте пути левой кнопкой мыши, удаляйте правой.">
-   <defs><mask id="lg-bridge-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" style="mask-type:luminance"></mask><clipPath id="lg-terrain-clip"><rect id="lg-cliprect"/></clipPath><pattern id="lg-grid" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.35" fill="var(--fg-3)" opacity=".23"/></pattern></defs>
-   <rect id="lg-land" fill="var(--lg-land)"/><g id="lg-terrain" pointer-events="none" clip-path="url(#lg-terrain-clip)"></g><rect id="lg-gridfill" fill="url(#lg-grid)"/>
-   <g id="lg-rails"></g><g id="lg-reserved" pointer-events="none"></g><g id="lg-trains" pointer-events="none"></g><g id="lg-sites"></g><g id="lg-hover" pointer-events="none"><circle r="5" fill="none" stroke="var(--accent)" stroke-width="1.5"/></g>
+   <defs><mask id="lg-bridge-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" style="mask-type:luminance"></mask><pattern id="lg-grid" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.35" fill="var(--fg-3)" opacity=".23"/></pattern><pattern id="lg-periphery" width="480" height="360" patternUnits="userSpaceOnUse"><path id="lg-periphery-land" fill="var(--lg-fringe)" fill-opacity=".55"/><path id="lg-periphery-plants" fill="var(--lg-forest)" fill-opacity=".7"/></pattern><pattern id="lg-hex-grid" width="40" height="80" patternUnits="userSpaceOnUse"><path d="M0 25L20 15 40 25V55L20 65 0 55zM20 0v15m0 50v15" fill="none" stroke="var(--fg-3)" stroke-opacity=".45"/><g fill="var(--fg-3)" opacity=".5"><circle r="1.4"/><circle cx="20" cy="40" r="1.4"/></g></pattern></defs>
+   <rect id="lg-land" fill="url(#lg-periphery)"/><rect id="lg-region-land" fill="var(--lg-land)" pointer-events="none"/><g id="lg-terrain" pointer-events="none"></g><rect id="lg-gridfill" fill="url(#lg-grid)"/>
+   <g id="lg-rails"></g><g id="lg-reserved" pointer-events="none"></g><g id="lg-trains" pointer-events="none"></g><g id="lg-sites"></g><path id="lg-invalid-turn" class="invalid-track" visibility="hidden"/><g id="lg-hover" pointer-events="none"><circle r="5" fill="none" stroke="var(--accent)" stroke-width="1.5"/></g>
   </svg>
-  <div id="lg-inspect" class="lg-inspect" hidden><strong id="lg-inspect-name"></strong><span id="lg-inspect-flow"></span><span id="lg-inspect-values"></span><small id="lg-inspect-state"></small></div><div id="lg-notice" class="lg-notice" hidden><div class="lg-notice-card"><small id="lg-notice-kicker">РАЗВИТИЕ РЕГИОНА</small><h2 id="lg-notice-title"></h2><p id="lg-notice-text"></p><div id="lg-notice-actions" class="lg-notice-actions"></div></div></div><div class="lg-bottom"><span class="lg-mini-key"><i class="lg-key-dot"></i>Заявки <i class="lg-key-stock"></i>Запас</span><span><i class="lg-key-express"></i>Экспресс</span><span><i class="lg-key-removal"></i>Демонтаж</span></div>
- </div></div>
- <aside class="panel lg-panel">
-  <div class="lg-top"><div class="row between"><p class="stand-heading">Логистика</p><button id="lg-help" class="btn lg-help-btn" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 1 1 4.2 2.4c-1 .6-1.4 1.1-1.4 2.2M12 17h.01"/></svg>Как играть</button></div><div class="lg-metrics"><div><small>Доставлено</small><strong id="lg-score">0</strong></div><div><small>Поезда</small><strong id="lg-fleet">0 / 4</strong></div><div><small>Предприятия</small><strong id="lg-site-total">3</strong></div><div><small>Спрос, ед.</small><strong id="lg-demand-total">5</strong></div></div></div>
-  <div class="panel-transport btns"><button id="lg-play" class="btn pri" type="button">Запустить</button><button id="lg-reset" class="btn" type="button">Новая карта</button></div>
-  <div aria-label="Разделы логистики" class="panel-tabs lg-tabs" role="tablist">
-    <button id="lg-overview-tab" aria-selected="true" class="ptab on" data-ptab="drive" role="tab" type="button">Обзор</button>
-    <button id="lg-build-tab" aria-selected="false" class="ptab" data-ptab="route" role="tab" type="button">Стройка</button>
-    <button id="lg-industry-tab" aria-selected="false" class="ptab" data-ptab="sense" role="tab" type="button">Отрасли</button>
+  <header class="lg-hud">
+   <details class="lg-home" id="lg-menu">
+    <summary class="lg-control icon-only" aria-label="Главное меню" title="Главное меню"><svg aria-hidden="true"><use href="#ui-home"/></svg></summary>
+    <div class="lg-menu-content lg-glass" role="group" aria-label="Навигация и справка">
+     <button class="lg-control icon-only" data-lg-proxy="tab-preset" type="button" aria-label="Готовый макет" title="Готовый макет"><svg aria-hidden="true"><use href="#ui-layout"/></svg></button>
+     <button class="lg-control icon-only" data-lg-proxy="tab-build" type="button" aria-label="Конструктор" title="Конструктор"><svg aria-hidden="true"><use href="#ui-builder"/></svg></button>
+     <button id="lg-help" class="lg-control icon-only" type="button" aria-label="Как играть" title="Как играть" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#ui-help"/></svg></button>
+     <button id="lg-reset" class="lg-control icon-only" type="button" aria-label="Новая партия" title="Новая партия · F9" aria-keyshortcuts="F9" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#ui-new"/></svg></button>
+    </div>
+   </details>
+   <section class="lg-industries lg-glass" aria-labelledby="lg-industries-title">
+    <h2 id="lg-industries-title">Производственные цепочки</h2>
+    <ul id="lg-chains"></ul>
+   </section>
+   <div class="lg-hud-bar lg-glass">
+    <div class="lg-transport" role="group" aria-label="Время симуляции">
+     <button id="lg-play" class="lg-control lg-play" type="button" aria-keyshortcuts="Space" aria-label="Запустить" title="Пауза или запуск · Пробел"><i aria-hidden="true"></i></button>
+     <div class="lg-speed">
+      <button class="lg-control" type="button" data-lg-speed="1" aria-pressed="true" aria-label="Скорость 1×">1×</button>
+      <button class="lg-control" type="button" data-lg-speed="2" aria-pressed="false" aria-label="Скорость 2×">2×</button>
+      <button class="lg-control" type="button" data-lg-speed="3" aria-pressed="false" aria-label="Скорость 3×">3×</button>
+     </div>
+    </div>
+    <dl class="lg-metrics">
+     <div><dt>Очки</dt><dd id="lg-score">0</dd></div>
+     <div><dt>Предприятия</dt><dd id="lg-site-total">2</dd></div>
+     <div><dt>Поезда</dt><dd id="lg-fleet">0 / 4</dd></div>
+    </dl>
+    <div class="lg-week">
+     <div><strong id="lg-week">Неделя 1</strong><small id="lg-week-clock"></small></div>
+     <progress id="lg-progress" max="60" value="0" aria-label="Время до улучшения"></progress>
+    </div>
+   </div>
+  </header>
+  <button class="lg-control icon-only lg-theme-float" type="button" data-lg-proxy="thm-btn" aria-label="Сменить тему" title="Сменить тему"><svg aria-hidden="true"><use href="#ui-sun"/></svg></button>
+  <footer class="lg-construction">
+   <p id="lg-event" class="visually-hidden" role="status">Соедините шахту и металлозавод.</p>
+   <div class="lg-build-bar lg-glass lg-build-tools" role="group" aria-label="Строительство">
+    <button class="lg-control lg-rail-tool" type="button" id="lg-draw" aria-pressed="true" aria-keyshortcuts="1" aria-label="Однопутная" title="Однопутная · 1"><svg aria-hidden="true"><use href="#ui-single"/></svg><kbd>1</kbd><b id="lg-budget-rail">28</b></button>
+    <button class="lg-control lg-rail-tool lg-fast" type="button" id="lg-express" aria-pressed="false" aria-keyshortcuts="2" aria-label="Скоростная" title="Скоростная · 2"><svg aria-hidden="true"><use href="#ui-fast"/></svg><kbd>2</kbd><b id="lg-budget-express">4</b></button>
+    <button class="lg-control lg-rail-tool lg-double" type="button" id="lg-double" aria-pressed="false" aria-keyshortcuts="3" aria-label="Двухпутная" title="Двухпутная · 3"><svg aria-hidden="true"><use href="#ui-double"/></svg><kbd>3</kbd><b id="lg-budget-double">14</b></button>
+    <button class="lg-control lg-rail-tool" type="button" id="lg-erase" aria-pressed="false" aria-keyshortcuts="4" aria-label="Стереть рельсы" title="Демонтаж · 4"><svg aria-hidden="true"><use href="#ui-erase"/></svg><kbd>4</kbd></button>
+    <span class="lg-bridge-count" role="group" aria-label="Запас мостов" title="Мосты"><svg aria-hidden="true"><use href="#ui-bridge"/></svg><b id="lg-budget-bridge">5</b></span>
+   </div>
+  </footer>
+  <div id="lg-inspect" class="lg-inspect lg-glass" hidden><strong id="lg-inspect-name"></strong><span id="lg-inspect-flow"></span><span id="lg-inspect-values"></span><small id="lg-inspect-state"></small></div>
+  <div id="lg-notice" class="lg-notice" role="dialog" aria-modal="true" aria-labelledby="lg-notice-title" hidden>
+   <div class="lg-notice-card"><small id="lg-notice-kicker">РАЗВИТИЕ РЕГИОНА</small><h2 id="lg-notice-title" tabindex="-1"></h2><p id="lg-notice-text"></p><div id="lg-notice-actions" class="lg-notice-actions"></div></div>
   </div>
-  <div class="panel-body">
-    <div class="pane on" data-pane="drive" role="tabpanel" aria-label="Обзор логистики">
-      <div class="field lg-strategy"><div class="row between"><p class="stand-heading">Режим игры</p><span id="lg-week" class="val">Неделя 1</span></div><div class="btns"><button id="lg-strategy" class="btn active-cv" type="button">Стратегия</button><button id="lg-free" class="btn" type="button">Свободный</button></div><div class="row between"><span class="stand-hint">Темп</span><div class="btns lg-speed"><button class="btn active-cv" data-lg-speed="1">1×</button><button class="btn" data-lg-speed="2">2×</button><button class="btn" data-lg-speed="3">3×</button></div></div><div class="lg-resources"><div><small>Рельсы</small><strong id="lg-budget-rail">28</strong></div><div><small>Мосты</small><strong id="lg-budget-bridge">5</strong></div><div><small>Экспресс</small><strong id="lg-budget-express">4</strong></div><div><small>Рекорд</small><strong id="lg-best">0</strong></div></div><span id="lg-traffic" class="stand-hint"></span><span id="lg-week-clock" class="stand-hint"></span></div>
-      <div class="field"><p class="stand-heading">События</p><p id="lg-event" class="lg-event" aria-live="polite">Соедините шахту, завод и порт.</p><div id="lg-inventory" class="lg-inventory"></div></div>
-    </div>
-    <div class="pane" data-pane="route" role="tabpanel" aria-label="Строительство и карта">
-      <div class="field"><p class="stand-heading">Развитие региона</p><div class="row between"><span class="stand-hint" id="lg-expansion">Здание · 30 с</span><span class="val" id="lg-size">20 × 14</span></div><div class="lg-progress"><div id="lg-progress"></div></div></div>
-      <div class="field"><p class="stand-heading">Строительство</p><div class="btns"><button class="btn active-cv" id="lg-draw" aria-pressed="true">Путь</button><button class="btn" id="lg-erase" aria-pressed="false">Стереть</button><button class="btn" id="lg-express" aria-pressed="false">Экспресс</button></div><span class="stand-hint" id="lg-railcount"></span></div>
-    </div>
-    <div class="pane" data-pane="sense" role="tabpanel" aria-label="Отрасли и цепочки">
-      <div class="field"><p class="stand-heading">Производственные цепочки</p><div class="lg-chain" data-chain-types="mine factory port"><span style="color:var(--lg-ore)">Шахта</span><b>→</b><span style="color:var(--lg-goods)">Металлозавод</span><b>→</b><span style="color:var(--lg-port)">Порт</span></div><div class="lg-chain" data-chain-types="forest mill town"><span style="color:var(--lg-wood)">Лесозаготовка</span><b>→</b><span style="color:var(--lg-planks)">Лесопилка</span><b>→</b><span style="color:var(--lg-town)">Стройбаза</span></div><div class="lg-chain" data-chain-types="farm food market"><span style="color:var(--lg-grain)">Ферма</span><b>→</b><span style="color:var(--lg-food)">Пищекомбинат</span><b>→</b><span style="color:var(--lg-market)">Рынок</span></div></div>
-      <div class="field"><p class="stand-heading">Природные зоны</p><div class="lg-biome-legend"><div><i style="background:var(--lg-rockland)"></i><span>Каменистая равнина</span><small>Шахта</small></div><div><i style="background:var(--lg-grove)"></i><span>Лесной край</span><small>Лесозаготовка</small></div><div><i style="background:var(--lg-meadow)"></i><span>Речная долина</span><small>Ферма</small></div><div><i style="background:var(--lg-water)"></i><span>Берег водоёма</span><small>Порт</small></div></div></div>
-    </div>
+ </div>
+ <dialog id="lg-modes" class="lg-guide" aria-labelledby="lg-modes-title">
+  <header class="lg-guide-head"><h2 id="lg-modes-title">Выберите сценарий</h2><button id="lg-modes-cancel" class="lg-control icon-only" type="button" aria-label="Закрыть">×</button></header>
+  <div class="lg-mode-list">
+   <button type="button" data-lg-scenario="plain">
+    <svg class="lg-mode-icon" viewBox="0 0 40 32" aria-hidden="true"><circle cx="27" cy="9" r="4"/><path d="M4 21h7l6-6 7 6h12M4 26h32M9 30h22"/></svg>
+    <strong>Равнина</strong><span>Сухая местность · квадратная сетка</span>
+   </button>
+   <button type="button" data-lg-scenario="river">
+    <svg class="lg-mode-icon" viewBox="0 0 40 32" aria-hidden="true"><path d="M24 3c0 7-14 5-14 12s18 5 18 14M15 3c-2 4-13 4-13 12 0 10 14 9 17 14M21 13h13m-13 5h13m-11-7v9m9-9v9"/></svg>
+    <strong>Излучина</strong><span>Одна река · мосты</span>
+   </button>
+   <button type="button" data-lg-scenario="delta">
+    <svg class="lg-mode-icon" viewBox="0 0 40 32" aria-hidden="true"><path d="M18 3v8c0 9-12 8-12 18M23 3v8c0 9 12 8 12 18M11 29c0-7 7-7 9-13 3 6 10 6 10 13M17 27l3-4 3 4"/></svg>
+    <strong>Развилка рек</strong><span>Два русла · больше мостов</span>
+   </button>
+   <button type="button" data-lg-scenario="hex">
+    <svg class="lg-mode-icon" viewBox="0 0 40 32" aria-hidden="true"><path d="M20 2l8 5v9l-8 5-8-5V7zM12 16l-8 5v6l8 4 8-4v-6m8-5 8 5v6l-8 4-8-4"/></svg>
+    <strong>Гексагональный регион</strong><span>Повороты до 60° · речная карта</span>
+   </button>
+   <label class="lg-free-option"><input id="lg-free" type="checkbox"> Свободная игра</label>
   </div>
- </aside>
+ </dialog>
  <dialog id="lg-guide" aria-labelledby="lg-guide-title" class="lg-guide">
   <header class="lg-guide-head"><div><small>ЛОКОВИЗОР / ЛОГИСТИКА</small><h2 id="lg-guide-title">Как играть</h2></div><button id="lg-guide-close" class="btn" type="button" aria-label="Закрыть инструкцию">×</button></header>
   <div id="lg-guide-content" class="lg-guide-content">
    <nav class="lg-guide-nav" aria-label="Содержание инструкции"><a href="#lg-g-start">Начало</a><a href="#lg-g-controls">Управление</a><a href="#lg-g-chains">Грузы</a><a href="#lg-g-resources">Ресурсы</a><a href="#lg-g-demand">Спрос</a><a href="#lg-g-tips">Советы</a></nav>
-   <section id="lg-g-start"><h3>01. Цель и первые действия</h3><p>Постройте сеть, которая доставляет сырьё на переработку, а готовую продукцию — конечным потребителям. Очки начисляются за доставку конечной продукции. В стратегии задача — продержаться как можно дольше и побить рекорд.</p>
-   <svg class="lg-guide-demo" viewBox="0 0 480 112" role="img" aria-label="Пример: соедините вход шахты с заводом и портом одной сетью"><path d="M70 63H410" fill="none" stroke="var(--lg-bed)" stroke-width="14" stroke-linecap="round"/><path d="M70 63H410" stroke="var(--lg-sleeper)" stroke-width="10" stroke-dasharray="2 5"/><path d="M70 60H410M70 66H410" stroke="var(--lg-track)" stroke-width="1.7"/>
-   <g fill="var(--panel-2)" stroke="var(--lg-ore)"><rect x="40" y="12" width="60" height="43" rx="7"/><path d="M49 43l13-20 9 12 9-15 11 23z" fill="var(--lg-ore)"/><circle cx="70" cy="63" r="5" fill="var(--lg-ore)"/></g><g fill="var(--panel-2)" stroke="var(--lg-goods)"><rect x="210" y="12" width="60" height="43" rx="7"/><path d="M219 44V28l12 6V24l12 6V20h13v24Z" fill="var(--lg-goods)"/><circle cx="240" cy="63" r="5" fill="var(--lg-goods)"/></g><g fill="var(--panel-2)" stroke="var(--lg-port)"><rect x="380" y="12" width="60" height="43" rx="7"/><path d="M390 44h40m-34-2V20h25l7 8h-32m25-8v15" fill="none" stroke-width="2"/><circle cx="410" cy="63" r="5" fill="var(--lg-port)"/></g><g fill="var(--fg)" font-size="12" text-anchor="middle"><text x="70" y="88">Шахта</text><text x="240" y="88">Металлозавод</text><text x="410" y="88">Порт</text></g><g fill="var(--fg-3)" font-size="10" text-anchor="middle"><text x="155" y="52">руда →</text><text x="325" y="52">металл →</text><text x="240" y="105">Одна сеть — две перевозки</text></g></svg>
-   <ol><li>На паузе выберите «Стратегия» или «Свободный». Во втором режиме нет лимита строительства и проигрыша.</li><li>Откройте «Стройка» и выберите «Путь». Найдите круглый вход под каждым из трёх стартовых предприятий.</li><li>Зажмите левую кнопку мыши и проведите путь от входа шахты к входу завода, затем от завода к порту. Подходите к входам сбоку или снизу, не через корпус здания. Можно использовать общий участок рельсов.</li><li>Нажмите «Запустить». Поезда сами выбирают маршруты, забирают груз, разгружаются и возвращаются. Ручное управление не требуется.</li><li>Следите за заявками и подключайте новые предприятия. На паузе можно спокойно перестроить сеть.</li></ol></section>
-   <section id="lg-g-controls"><h3>02. Управление</h3><dl class="lg-guide-controls"><dt>ЛКМ + движение</dt><dd>Строительство, стирание или улучшение согласно выбранному инструменту.</dd><dt>ПКМ + движение</dt><dd>Демонтаж рельсов независимо от инструмента. Нажатие на узел удаляет примыкающие свободные участки.</dd><dt>Колесо / + и −</dt><dd>Приблизить или отдалить карту. Кнопка ↺ возвращает полный обзор.</dd><dt>Зажатое колесо</dt><dd>Перемещение по увеличенной карте.</dd><dt>Наведение</dt><dd>Данные предприятия и подсветка связанной отрасли.</dd><dt>Пауза / 1×–3×</dt><dd>Остановка и изменение скорости игрового времени.</dd><dt>Чистый вид / Снимок</dt><dd>Скрыть служебные отметки или сохранить весь регион в PNG.</dd></dl></section>
-   <section id="lg-g-chains"><h3>03. Производственные цепочки</h3><div class="lg-guide-chain"><b>Шахта → Металлозавод → Порт</b><span>Руда → металлопродукция → экспорт</span></div><div class="lg-guide-chain"><b>Лесозаготовка → Лесопилка → Стройбаза</b><span>Древесина → стройматериалы → поставка на склад</span></div><div class="lg-guide-chain"><b>Ферма → Пищекомбинат → Рынок</b><span>Зерно → продукты → продажа</span></div><p>Добывающие предприятия производят сырьё самостоятельно. Переработчикам нужны входящие грузы, чтобы создать продукцию. Конечные потребители её принимают. Лесозаготовки появляются у лесов, шахты — в каменистой местности, фермы — в речной долине, порты — у воды. Остальные цепочки открываются постепенно.</p></section>
-   <section id="lg-g-resources"><h3>04. Ресурсы и развитие</h3><div class="lg-guide-res"><div><strong>28</strong><span>рельсов</span></div><div><strong>5</strong><span>мостов</span></div><div><strong>4</strong><span>экспресс-участка</span></div><div><strong>4</strong><span>поезда</span></div></div><p>Это стартовый запас в стратегии. Каждый новый участок пути стоит 1 рельс; над водой дополнительно расходуется 1 мостовой участок. Для ускорения выберите «Экспресс» и проведите по существующим рельсам. Расходуется 1 экспресс-участок на сегмент, скорость движения на нём повышается. Свободные удалённые рельсы возвращают все потраченные ресурсы.</p><p>Занятые пути помечаются на демонтаж и исчезают после освобождения составом. Повторное строительство отменяет демонтаж. Перестроить занятую стрелку нельзя до освобождения узла.</p><p>Каждые 30 игровых секунд появляются предприятия, каждый четвёртый этап расширяет карту (до 55 × 36). Каждую игровую минуту в стратегии начисляются 10 рельсов и открывается выбор одного улучшения:</p><dl class="lg-guide-controls"><dt>Развитие путей</dt><dd>+10 рельсов, +2 моста.</dd><dt>Подвижной состав</dt><dd>+1 поезд, +2 рельса, +1 мост. При лимите 12 поездов — +6 рельсов и +2 моста.</dd><dt>Скоростная магистраль</dt><dd>+6 экспресс-участков, +3 рельса, +1 мост.</dd></dl></section>
-   <section id="lg-g-demand"><h3>05. Как читать карту и не проиграть</h3><div class="lg-guide-symbols"><span><i class="lg-key-dot"></i> Круги — заявки на доставку</span><span><i class="lg-key-stock"></i> Квадраты — готовый запас</span><span><i class="lg-key-express"></i> Голубой пунктир — экспресс</span><span><i class="lg-key-removal"></i> Оранжевый пунктир — демонтаж</span><span><b>⌃⌃</b> Две отметки — выросший спрос</span><span><b class="lg-guide-red">28с</b> Красный таймер — перегрузка</span></div><p>Заявки постепенно накапливаются. Когда предприятие старше 45 секунд имеет 8 заявок (10 у улучшенного), начинается отсчёт перегрузки. Если он достигнет 28 секунд, партия закончится. Доставка и снижение спроса помогают остановить таймер. После проигрыша можно начать новую игру или продолжить свободно.</p><p>После 12 полученных единиц груза и не менее 60 секунд работы предприятие может вырасти: спрос увеличится на 35%. Не забывайте обслуживать старые предприятия.</p></section>
+   <section id="lg-g-start"><h3>Начало партии</h3><p>Выберите сценарий в меню с домиком. В первых поставках участвуют шахта и металлозавод. Соедините их круглые входы одним путём и нажмите пробел. Поезда сами доставят руду, за которую начисляются очки. Новые звенья будут открываться по ходу партии.</p><p>В свободной игре доступны все инструменты, а запас путей и мостов не ограничен.</p></section>
+   <section id="lg-g-controls"><h3>Управление</h3><dl class="lg-guide-controls"><dt>1–4</dt><dd>Однопутная, скоростная, двухпутная и демонтаж.</dd><dt>Пробел / Shift + 1–3</dt><dd>Пауза и темп симуляции.</dd><dt>Мышь / один палец</dt><dd>Протяните выбранный инструмент по карте. На телефоне для демонтажа нажмите кнопку ластика. ПКМ удаляет путь сразу.</dd><dt>Колесо / два пальца</dt><dd>Масштабирование в пределах открытого региона. Зажатое колесо или перемещение двумя пальцами сдвигает карту.</dd></dl></section>
+   <section id="lg-g-chains"><h3>Производственные цепочки</h3><p>Типы предприятий и связи появляются постепенно. Например, лесопилка может снабжать и стройбазу, и порт, а пищекомбинат может отправлять продукты на рынок и на экспорт. Доступные направления появляются в панели цепочек. На сухой карте роль порта выполняет грузовой терминал.</p></section>
+   <section id="lg-g-resources"><h3>Ресурсы и развитие</h3><dl class="lg-guide-controls"><dt>Однопутная</dt><dd>1 рельс за участок.</dd><dt>Скоростная</dt><dd>1 рельс и 1 экспресс-участок. Улучшение готового однопутного участка тратит только экспресс-ресурс.</dd><dt>Двухпутная</dt><dd>2 рельса за новый участок или 1 за второй путь. Встречные рейсы могут идти параллельно, если их маршруты не пересекаются.</dd><dt>Мост</dt><dd>Для участка над водой дополнительно нужен 1 мостовой ресурс.</dd></dl><p>Цифры на панели показывают, сколько новых участков можно построить из запаса. Инструменты открываются на разных этапах сценария. Демонтаж возвращает ресурсы, когда участок свободен. Каждые 30 игровых секунд появляются предприятия, а каждый четвёртый этап открывает район. В стратегии раз в минуту выдаются рельсы и предлагается улучшение.</p></section>
+   <section id="lg-g-demand"><h3>Спрос и уровни предприятий</h3><p>Круги у предприятия показывают заявки, квадраты — готовый запас. При длительной перегрузке в стратегии начинается обратный отсчёт. Подключайте новые предприятия и доставляйте грузы, чтобы его остановить.</p><p>Предприятия меняют вид и переходят с I до IV уровня по мере возраста и объёма перевозок. С уровнем растут производство, запасы и спрос.</p></section>
    <section id="lg-g-tips"><h3>06. Практические советы</h3><ul><li>Не тратьте весь запас рельсов на отдельные линии: объединяйте маршруты.</li><li>При перегрузке сначала проверьте подключение входов, наличие сырья и свободный путь. Экспресс полезен на длинных маршрутах, но не заменяет соединение.</li><li>Если поезда долго ждут, устройте альтернативный маршрут или выбирайте улучшение подвижного состава. Поезда резервируют путь на один рейс, поэтому общая магистраль может стать узким местом.</li><li>Новую карту лучше изучить в свободном режиме, а затем попробовать стратегию.</li></ul><p class="lg-guide-meta"><span id="lg-biome" class="lg-biome-name"></span> · Код карты: <span id="lg-seed"></span></p></section>
   </div><footer class="lg-guide-foot"><button id="lg-guide-done" class="btn pri" type="button">Понятно, играть</button></footer>
  </dialog>
@@ -321,18 +374,25 @@
 </main>
 
 <!-- js/core.js -->
+<script src="js/storage.js"></script>
 <script src="js/stand/core.js"></script>
 <!-- js/fx.js -->
 <script src="js/stand/chrome.js"></script>
 <!-- js/sim.js -->
 <script src="js/stand/preset.js"></script>
 <!-- js/builder.js -->
+<script src="js/logistics/lattice.js"></script>
+<script src="js/stand/builder-grid.js"></script>
 <script src="js/stand/builder.js"></script>
-<script src="js/stand/fullscreen.js"></script><link rel="stylesheet" href="css/zoom.css"><script src="js/stand/zoom.js"></script>
+<script src="js/stand/fullscreen.js"></script>
+<script src="js/logistics/scenarios.js"></script>
 <script src="js/logistics/world.js"></script>
 <script src="js/logistics/rail.js"></script>
 <script src="js/logistics/nature.js"></script>
 <script src="js/logistics/cache.js"></script>
+<script src="js/logistics/zoom.js"></script>
+<script src="js/logistics/hud.js"></script>
+<script src="js/logistics/snapshot.js"></script>
 <script src="js/logistics/game.js"></script>
 </body>
 </html>

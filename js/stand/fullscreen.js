@@ -1,8 +1,5 @@
 
 (function(){
- const f=document.getElementById('fullscreen-btn');
- const toggle=()=>{if(document.fullscreenElement)document.exitFullscreen?.();else document.documentElement.requestFullscreen?.().catch(()=>{});};
- f.addEventListener('click',toggle); document.addEventListener('fullscreenchange',()=>f.classList.toggle('expanded',!!document.fullscreenElement));
  // Begin with the simulated machine-vision overlay enabled.
  document.getElementById('cv-btn').click();
  // Remove dynamically generated native SVG tooltips, but keep their controls accessible.

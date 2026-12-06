@@ -1,23 +1,114 @@
+from mimetypes import guess_type
+from os import environ
 from pathlib import Path
-from playwright.sync_api import sync_playwright
-root=Path(__file__).resolve().parents[1];errs=[]
-with sync_playwright() as p:
- b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox']);page=b.new_page(viewport={'width':1440,'height':900},accept_downloads=True);page.on('pageerror',lambda e:errs.append(str(e)))
- def serve(r):
-  import mimetypes
-  from urllib.parse import urlparse
-  f=root/urlparse(r.request.url).path.lstrip('/');f=f/'index.html' if f.is_dir() else f
-  if f.is_file():r.fulfill(status=200,body=f.read_bytes(),content_type=mimetypes.guess_type(f)[0] or 'application/octet-stream')
-  else:r.fulfill(status=404,body='not found')
- page.set_content((root/'LocoVizor_standalone.html').read_text());page.locator('#stand-intro').click(force=True);page.wait_for_timeout(600);page.locator('#tab-logistics').click();assert page.locator('#lg-site-total').inner_text()=='3'
- # Real UI draw + erase one edge near open upper-left, using SVG coordinate transform.
- page.locator('#lg-build-tab').click();assert page.locator('#lg-draw').is_visible();
- a,bp=page.evaluate('''()=>{const m=document.getElementById('lg-map').getScreenCTM();return [[4,3],[5,3]].map(([x,y])=>{const p=new DOMPoint(x*40,y*40).matrixTransform(m);return [p.x,p.y]})}''')
- page.mouse.move(*a);page.mouse.down();page.mouse.move(*bp,steps=8);page.mouse.up();assert page.locator('#lg-budget-rail').inner_text()=='27'
- page.mouse.move(*a);page.mouse.down(button='right');page.mouse.up(button='right');assert page.locator('#lg-budget-rail').inner_text()=='28'
- page.locator('#lg-clean').click();assert 'lg-clean-view' in page.locator('#lg-map').get_attribute('class');page.locator('#lg-clean').click();
- page.get_by_role('button',name='Приблизить карту',exact=True).click();assert page.locator('.lv-zoom-pct').inner_text()=='125%';page.get_by_role('button',name='Вернуть масштаб 100%',exact=True).click();assert page.locator('.lv-zoom-pct').inner_text()=='100%'
- with page.expect_download(timeout=15000) as dl:page.locator('#lg-photo').click()
- assert dl.value.suggested_filename.endswith('.png')
- page.locator('#thm-btn').click();assert page.locator('html').get_attribute('data-theme')=='light';page.locator('#lg-reset').click();assert page.locator('#lg-site-total').inner_text()=='3'
- page.locator('#tab-preset').click();assert page.locator('.lv-map-tools').count()==1 and not page.locator('.lv-map-tools').is_visible();page.locator('#tab-build').click();assert not page.locator('.lv-map-tools').is_visible();page.locator('#tab-logistics').click();assert page.locator('.lv-map-tools').is_visible();print('UI_OK, errors:',errs);assert not errs;b.close()
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ORIGIN = 'http://locovizor.test'
+
+
+def serve(route):
+    path = ROOT / (urlsplit(route.request.url).path.lstrip('/') or 'index.html')
+    if path.is_file():
+        route.fulfill(path=str(path), content_type=guess_type(path)[0])
+    else:
+        route.fulfill(status=404)
+
+
+def open_logistics(page):
+    intro = page.locator('#stand-intro')
+    if intro.is_visible():
+        intro.click(force=True)
+    page.locator('#tab-logistics').click()
+    page.wait_for_function("document.querySelector('#lg-modes').open || !document.querySelector('#lg-stage').inert")
+    if page.locator('#lg-modes').is_visible():
+        page.locator('[data-lg-scenario="plain"]').click()
+    expect(page.locator('#lg-stage')).not_to_have_attribute('inert', '')
+
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=environ.get('CHROMIUM_PATH', '/usr/bin/chromium'))
+    page = browser.new_page(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.route(f'{ORIGIN}/**', serve)
+    page.goto(ORIGIN)
+    open_logistics(page)
+    expect(page.locator('#lg-site-total')).to_have_text('2')
+    expect(page.locator('#lg-chains li')).to_have_count(1)
+    expect(page.locator('#sim-logistics aside, #lg-clean, #lg-photo')).to_have_count(0)
+    expect(page.locator('.lg-build-tools button')).to_have_count(4)
+    expect(page.locator('#lg-modes [data-lg-scenario]')).to_have_count(4)
+    expect(page.locator('#lg-modes .lg-mode-icon')).to_have_count(4)
+    expect(page.locator('#lg-express')).to_be_disabled()
+    page.keyboard.press('F9')
+    expect(page.locator('#lg-modes')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('#lg-modes')).to_be_hidden()
+    expect(page.locator('#fullscreen-btn, #lg-best, #lg-size, #lg-traffic')).to_have_count(0)
+
+    play = page.locator('#lg-play')
+    size = play.bounding_box()
+    page.keyboard.press('Space')
+    expect(play).to_have_attribute('aria-label', 'Пауза')
+    assert play.bounding_box() == size
+    page.keyboard.press('Space')
+    expect(play).to_have_attribute('aria-label', 'Запустить')
+
+    a, b = page.evaluate('''() => {
+      const matrix = document.getElementById('lg-map').getScreenCTM();
+      return [[4, 12], [5, 12]].map(([x, y]) => {
+        const point = new DOMPoint(x * 40, y * 40).matrixTransform(matrix);
+        return [point.x, point.y];
+      });
+    }''')
+
+    def stroke(button='left'):
+        page.mouse.move(*a)
+        page.mouse.down(button=button)
+        page.mouse.move(*b, steps=8)
+        page.mouse.up(button=button)
+
+    stroke()
+    expect(page.locator('#lg-budget-rail')).to_have_text('27')
+    page.keyboard.press('Digit4')
+    expect(page.locator('#lg-erase')).to_have_attribute('aria-pressed', 'true')
+    stroke()
+    expect(page.locator('#lg-budget-rail')).to_have_text('28')
+    page.keyboard.press('Digit1')
+    stroke()
+    expect(page.locator('#lg-budget-rail')).to_have_text('27')
+    expect(page.locator('.lv-map-tools')).to_have_count(0)
+
+    page.keyboard.press('Shift+Digit3')
+    page.locator('#lg-menu summary').click()
+    page.locator('[data-lg-proxy="thm-btn"]').click()
+    page.reload()
+    open_logistics(page)
+    expect(page.locator('#lg-budget-rail')).to_have_text('27')
+    expect(page.locator('[data-lg-speed="3"]')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('html')).to_have_attribute('data-theme', 'light')
+
+    page.evaluate("localStorage.removeItem('lv-logistics-save')")
+    page.reload()
+    open_logistics(page)
+    expect(page.locator('#lg-budget-rail')).to_have_text('27')
+
+    page.set_viewport_size({'width': 390, 'height': 844})
+    area = page.locator('#lg-map').bounding_box()
+    assert round(area['x']) == 0 and round(area['width']) == 390 and round(area['height']) == 844
+    assert page.locator('.lg-industries').bounding_box()['y'] == page.locator('.lg-hud-bar').bounding_box()['y']
+    page.locator('#lg-menu summary').click()
+    page.locator('[data-lg-proxy="tab-preset"]').click()
+    expect(page.locator('#preset-transport [data-action="reset"]')).to_have_count(0)
+    page.locator('#tab-build').click()
+    page.locator('#c-grid').select_option('hex')
+    expect(page.locator('#cstage')).to_have_attribute('data-grid', 'hex')
+    page.locator('#tab-logistics').click()
+    expect(page.locator('#lg-map')).to_be_visible()
+    assert not errors, errors
+    print('Logistics UI, construction, local storage, IndexedDB and stand tabs passed')
+    browser.close()

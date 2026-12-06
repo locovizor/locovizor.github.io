@@ -28,21 +28,32 @@ function pieces(o){if(cache.has(o))return cache.get(o);const k=.85+.15*o.r, x=o.
 }
 // Only M/L/Q are emitted by the rail renderer. Never connect separate subpaths.
 function railSegments(d){const tokens=d.match(/[MLQ]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:e[-+]?\d+)?/gi)||[];const out=[];let p=null,i=0;const pt=()=>[Number(tokens[i++]),Number(tokens[i++])];while(i<tokens.length){const cmd=tokens[i++];if(cmd==='M')p=pt();else if(cmd==='L'){const q=pt();out.push([p,q]);p=q}else if(cmd==='Q'){const b=pt(),q=pt();if(Math.abs(cross(p,b,q))<1e-8&&(b[0]-p[0])*(b[0]-q[0])+(b[1]-p[1])*(b[1]-q[1])<=0){out.push([p,q]);p=q}else{for(const v of quad(p,b,q,24)){out.push([p,v]);p=v}}}else throw Error('Unknown rail command: '+cmd)}return out}
-function index(d){const buckets=new Map();for(const [a,b] of railSegments(d)){const box=bounds([a,b],11.08),item={a,b,box};for(let y=Math.floor(box[1]/CELL);y<=Math.floor(box[3]/CELL);y++)for(let x=Math.floor(box[0]/CELL);x<=Math.floor(box[2]/CELL);x++){const k=x+','+y;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(item)}}return buckets}
+function index(d,wide=''){
+ const buckets=new Map();
+ for(const [path,dry,wet] of [[d,8.08,11.08],[wide,12.08,14.08]]){
+  for(const [a,b] of railSegments(path)){
+   const box=bounds([a,b],wet),item={a,b,box,dry,wet};
+   for(let y=Math.floor(box[1]/CELL);y<=Math.floor(box[3]/CELL);y++)for(let x=Math.floor(box[0]/CELL);x<=Math.floor(box[2]/CELL);x++){
+    const k=x+','+y;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(item);
+   }
+  }
+ }
+ return buckets;
+}
 function hits(p,a,b,width){const r=width+p.stroke/2;if(!overlap(p.box,bounds([a,b],width)))return false;if(p.closed&&(inside(a,p.pts)||inside(b,p.pts)))return true;for(let i=1;i<p.pts.length;i++)if(gap(a,b,p.pts[i-1],p.pts[i])<=r)return true;return p.closed&&gap(a,b,p.pts.at(-1),p.pts[0])<=r}
 // Bridge shoulders are clipped by the same water mask used for rendering.
 // Sample only the small additional 3 px band when ordinary ballast does not intersect.
 function bridgeContact(p,e,waterDistance){
  const pad=p.stroke/2, left=Math.max(p.box[0],e.box[0]),right=Math.min(p.box[2],e.box[2]),top=Math.max(p.box[1],e.box[1]),bottom=Math.min(p.box[3],e.box[3]);
- const check=q=>{if(segDist(q,e.a,e.b)>11.04||waterDistance(q[0]/S,q[1]/S)>.175)return false;if(p.closed&&inside(q,p.pts))return true;for(let i=1;i<p.pts.length;i++)if(segDist(q,p.pts[i-1],p.pts[i])<=pad+.035)return true;return p.closed&&segDist(q,p.pts.at(-1),p.pts[0])<=.035};
+ const check=q=>{if(segDist(q,e.a,e.b)>e.wet-.04||waterDistance(q[0]/S,q[1]/S)>.175)return false;if(p.closed&&inside(q,p.pts))return true;for(let i=1;i<p.pts.length;i++)if(segDist(q,p.pts[i-1],p.pts[i])<=pad+.035)return true;return p.closed&&segDist(q,p.pts.at(-1),p.pts[0])<=.035};
  // Explicit perimeter samples include thin strokes and tiny fragments.
  for(let i=0;i<p.pts.length-(p.closed?0:1);i++){const a=p.pts[i],b=p.pts[(i+1)%p.pts.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.45));for(let j=0;j<=n;j++){const t=j/n,q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(check(q))return true;}}
  for(let y=top;y<=bottom+.001;y+=.65)for(let x=left;x<=right+.001;x+=.65)if(check([x,y]))return true;return false;
 }
 function blocked(p,buckets,waterDistance){const seen=new Set();
- for(let y=Math.floor(p.box[1]/CELL);y<=Math.floor(p.box[3]/CELL);y++)for(let x=Math.floor(p.box[0]/CELL);x<=Math.floor(p.box[2]/CELL);x++)for(const e of buckets.get(x+','+y)||[]){if(seen.has(e))continue;seen.add(e);if(hits(p,e.a,e.b,8.08))return true;if(hits(p,e.a,e.b,11.08)&&bridgeContact(p,e,waterDistance))return true}return false}
+ for(let y=Math.floor(p.box[1]/CELL);y<=Math.floor(p.box[3]/CELL);y++)for(let x=Math.floor(p.box[0]/CELL);x<=Math.floor(p.box[2]/CELL);x++)for(const e of buckets.get(x+','+y)||[]){if(seen.has(e))continue;seen.add(e);if(hits(p,e.a,e.b,e.dry))return true;if(hits(p,e.a,e.b,e.wet)&&bridgeContact(p,e,waterDistance))return true}return false}
 // Building art is translated by -9px. Separate the yard, access apron, and status strip.
-function siteHit(p,s){const X=s.x*S,Y=s.y*S,rects=[[-33,-66,33,-13],[-18,-15,18,-2],[-7,-7,7,7],[-27,6,27, s.type==='factory'||s.type==='mill'||s.type==='food'?23:15]];
+function siteHit(p,s){const X=(s.mapX??s.x)*S,Y=s.y*S,rects=[[-33,-66,33,-13],[-18,-15,18,-2],[-7,-7,7,7],[-27,6,27, s.type==='factory'||s.type==='mill'||s.type==='food'?23:15]];
  for(const [l,t,r,b] of rects){const rect=[X+l,Y+t,X+r,Y+b];if(!overlap(rect,p.box))continue;const a=[rect[0],rect[1]],b0=[rect[2],rect[1]],c=[rect[2],rect[3]],d=[rect[0],rect[3]];if(p.pts.some(v=>v[0]>=rect[0]&&v[0]<=rect[2]&&v[1]>=rect[1]&&v[1]<=rect[3])||[[a,b0],[b0,c],[c,d],[d,a]].some(([u,v])=>hits(p,u,v,0)))return true;
  }return false}
 
