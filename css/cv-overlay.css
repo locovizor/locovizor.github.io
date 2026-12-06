@@ -1,0 +1,6 @@
+
+.stage svg .cv-box{fill:none!important;stroke-width:1.25;filter:none!important}
+.stage svg .cv-box.warn{stroke-width:1.7}
+.stage svg .cv-lbl-bg{fill-opacity:.88;stroke-width:.8}
+.stage svg .cv-lbl{font-size:9px;letter-spacing:0}
+[data-action=pause].is-paused{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5l11 7-11 7z' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E")}

@@ -1,0 +1,18 @@
+
+/* One-shot entrance: opacity and small translations only; no layout animation. */
+#stand-intro{transition:opacity .62s cubic-bezier(.25,.65,.25,1)}
+#stand-intro .intro-shell{transition:transform .62s cubic-bezier(.25,.65,.25,1),opacity .52s ease}
+#stand-intro.leaving .intro-shell{transform:translateY(-9px) scale(.985);opacity:0}
+html.lv-entry-pending body>.top,html.lv-entry-pending .console .stage,html.lv-entry-pending .console>.panel{opacity:0}
+html.lv-entry-active body>.top{animation:lv-entry-header .52s cubic-bezier(.2,.7,.25,1) .04s both}
+html.lv-entry-active .console .stage{animation:lv-entry-map .65s cubic-bezier(.2,.7,.25,1) .12s both}
+html.lv-entry-active .console>.panel{animation:lv-entry-controls .60s cubic-bezier(.2,.7,.25,1) .22s both}
+@keyframes lv-entry-header{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes lv-entry-map{from{opacity:0}to{opacity:1}}
+@keyframes lv-entry-controls{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+ html.lv-entry-pending body>.top,html.lv-entry-pending .console .stage,html.lv-entry-pending .console>.panel{opacity:1}
+ html.lv-entry-active body>.top,html.lv-entry-active .console .stage,html.lv-entry-active .console>.panel{animation:none!important}
+ #stand-intro,#stand-intro .intro-shell{transition:none!important}
+ #stand-intro.leaving .intro-shell{transform:none}
+}

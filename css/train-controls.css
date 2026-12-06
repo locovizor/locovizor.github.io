@@ -1,0 +1,9 @@
+
+.tstate li { cursor: default; row-gap: 6px; }
+.train-speed { grid-column: 2 / -1; display: grid; gap: 4px; font: 500 .6875rem/1.45 var(--f-mono); color: var(--fg-2); }
+.train-speed input { min-width: 0; }
+.lamp { cursor: default; }
+.lamp:hover { r: 4.8; }
+.panel-transport { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.panel-transport .btn { flex: 1 1 auto; }
+#g-cv, #c-camera-overlay { pointer-events: none; }

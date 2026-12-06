@@ -1,0 +1,169 @@
+
+#tab-logistics{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21V10l6 3V7l6 4V3h6v18zM7 17h2m4 0h2m3 0h1'/%3E%3C/svg%3E")}
+#sim-logistics .lg-stage{min-height:0}#lg-map{padding:0!important;touch-action:none;user-select:none;cursor:crosshair;background:var(--stage)}#sim-logistics .lg-stage::before{display:none}
+.lg-bottom{flex:none;display:flex;align-items:center;gap:15px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line);background:var(--panel);font-size:11px;color:var(--fg-2)}.lg-bottom span{display:inline-flex;align-items:center;gap:6px}.lg-bottom span:last-child{margin-left:auto}.lg-bottom i{width:8px;height:8px;border-radius:2px}
+.lg-top{padding:15px 12px 0}.lg-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}.lg-metrics>div{border:1px solid var(--line);border-radius:6px;background:var(--card);padding:12px}.lg-metrics small{display:block;font-size:11px;color:var(--fg-3)}.lg-metrics strong{display:block;font:700 24px/1.4 var(--f-mono);color:var(--fg)}#lg-score{color:var(--accent-text)}
+#sim-logistics .panel-body{min-height:0;gap:15px}.lg-progress{height:5px;background:var(--line-2);border-radius:3px;overflow:hidden}.lg-progress>div{height:100%;width:0;background:var(--accent);border-radius:3px}.lg-chain{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12px;font-weight:700;background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:10px 8px}.lg-chain b{color:var(--fg-3);font-weight:400}.lg-event{font-size:12px;padding:9px;border-left:2px solid var(--accent);background:var(--accent-soft);color:var(--fg-2);line-height:1.4}.lg-inventory{display:grid;gap:4px}.lg-inventory>div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:11px;color:var(--fg-2)}.lg-inventory b{font-weight:600;color:var(--fg)}
+#lg-map .lg-site-label{font:700 12px Arial,sans-serif;fill:var(--fg);text-anchor:middle;paint-order:stroke;stroke:var(--stage);stroke-width:3px;stroke-linejoin:round}#lg-map .lg-site-count{font:700 9px Arial,sans-serif;fill:var(--fg-2);text-anchor:middle;paint-order:stroke;stroke:var(--stage);stroke-width:2.5px}#lg-map .lg-site-new{animation:lg-site-pop .45s ease-out both;transform-box:fill-box;transform-origin:center}@keyframes lg-site-pop{from{opacity:0;transform:scale(.75)}to{opacity:1;transform:scale(1)}}
+html.lg-mode .sysbar{visibility:hidden}@media(max-width:1100px){html.lg-mode .sysbar{display:none}.tabs .tab{padding-inline:7px!important}}@media(max-width:720px){#tab-logistics::before{display:none}.lg-bottom span:last-child{margin-left:0}.lg-metrics strong{font-size:20px}#sim-logistics .panel-body{gap:10px}}
+
+#lg-map text{display:inline!important}#lg-map .lg-site-label{font-size:13px}#lg-map .lg-site-count{font-size:10px}
+#lg-play{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%205l11%207-11%207z%22/%3E%3C/svg%3E")}
+#lg-play.lg-playing{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%205v14m6-14v14%22/%3E%3C/svg%3E")}
+#lg-reset{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2011a9%209%200%201%201%203%208M3%204v7h7%22/%3E%3C/svg%3E")}
+#lg-draw{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%2016L17%204l3%203L8%2019l-4%201zM14%207l3%203%22/%3E%3C/svg%3E")}
+#lg-erase{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2014l9-10a2%202%200%200%201%203%200l4%204a2%202%200%200%201%200%203l-9%2010H8zM8%2010l9%209M11%2021h10%22/%3E%3C/svg%3E")}
+
+/* Логистика: картография и промышленные объекты */
+#sim-logistics{--lg-land:#e6ebde;--lg-land-2:#d7e0cf;--lg-meadow:#c5d4ba;--lg-water:#8cc0d6;--lg-water-2:#70abc7;--lg-deep:#4f7f98;--lg-bank:#5c91ab;--lg-wave:#f2fbff;--lg-green:#9fbb8f;--lg-forest:#6c8f68;--lg-marsh:#98b3a2;--lg-ore:#986233;--lg-goods:#2f6b94;--lg-port:#2d7a67;--lg-wood:#4d7f47;--lg-planks:#a96b34;--lg-town:#7d65ab;--lg-track:#616c69;--lg-sleeper:#879188;--lg-bed:#b9c2b4;--lg-bridge:#efe3cd;--lg-bridge-2:#c8b79b;--lg-bridge-rail:#5a544d;--lg-shore:#c8d8c2;--lg-label:#fbfcf7;--lg-ink:#23352f;--lg-sub:#51615b;--lg-shadow:#263a32;--lg-roof:#f6f2e8}
+:root[data-theme="dark"] #sim-logistics{--lg-land:#232b28;--lg-land-2:#2b3531;--lg-meadow:#34423b;--lg-water:#24576e;--lg-water-2:#1f4760;--lg-deep:#17384c;--lg-bank:#3e778e;--lg-wave:#8cc0cf;--lg-green:#435845;--lg-forest:#58725a;--lg-marsh:#3d5750;--lg-ore:#e3b079;--lg-goods:#8bc9e8;--lg-port:#8ad0b2;--lg-wood:#a3ca94;--lg-planks:#efbf85;--lg-town:#c6b3ec;--lg-track:#a8b0ae;--lg-sleeper:#6d7b77;--lg-bed:#39423f;--lg-bridge:#c7b79b;--lg-bridge-2:#7f6c55;--lg-bridge-rail:#eee1c7;--lg-shore:#34463d;--lg-label:#222925;--lg-ink:#eef3ed;--lg-sub:#bdc9bd;--lg-shadow:#101816;--lg-roof:#d3ddd1}
+#lg-map{background:linear-gradient(180deg,var(--lg-land-2),var(--lg-land) 38%,var(--lg-land) 100%)}#sim-logistics .lv-map-tools button::before,#sim-logistics .lv-map-tools button::after{display:none!important;content:none!important}#lg-gridfill{opacity:.55}#lg-map .lg-site-label{font:700 12px system-ui,sans-serif;stroke:none;fill:var(--lg-ink)}#lg-map .lg-site-count{font:600 10px system-ui,sans-serif;stroke:none;fill:var(--lg-sub)}
+#sim-logistics .lg-metrics>div{border-radius:10px;padding:11px 12px;box-shadow:0 1px 0 rgba(255,255,255,.25) inset}#sim-logistics .lg-metrics>div:first-child{background:var(--accent-soft);border-color:var(--accent-line)}#sim-logistics .lg-chain{font-size:11px;padding:8px;gap:3px;justify-content:space-between;border-radius:7px}#sim-logistics .lg-water-note{color:var(--lg-goods)}.lg-water-key{background:var(--lg-water);outline:1px solid var(--lg-bank)}#sim-logistics .lg-bottom{gap:12px;font-size:11px}#sim-logistics .lg-inventory>div{padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--panel-2)}#sim-logistics .lg-inventory b{font-variant-numeric:tabular-nums;font-size:10px}#sim-logistics .lg-event{border-radius:4px}#lg-map .lg-site-new{animation-duration:.55s}
+
+/* Карта: спокойная картографическая палитра, рельсы как на основном стенде. */
+#sim-logistics{--lg-land:#e4e9df;--lg-land-2:#dbe1d8;--lg-meadow:#d1ddc9;--lg-water:#91bfd1;--lg-bank:#78aabc;--lg-shore:#c7d9d4;--lg-bridge:#f6f3ea;--lg-bridge-2:#a4a9a3;--lg-bed:#aeb6b3;--lg-track:#626d71;--lg-sleeper:#727e81}
+:root[data-theme="dark"] #sim-logistics{--lg-land:#252c2b;--lg-land-2:#222928;--lg-meadow:#303b32;--lg-water:#315d73;--lg-bank:#3d6c80;--lg-shore:#354b50;--lg-bridge:#deddd0;--lg-bridge-2:#73888e;--lg-bed:#495156;--lg-track:#a1aab1;--lg-sleeper:#838d93}
+#lg-gridfill{opacity:.35}#lg-map .lg-site-label{font-size:13px}#lg-map .lg-site-count{font-size:11px}
+#lg-inventory{max-height:205px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#sim-logistics .lg-panel .panel-body{overflow-y:auto;min-height:0}
+
+/* Top-down regional plan, cargo indicators, compact operations HUD */
+#sim-logistics{--lg-lot:#cbd5c8;--lg-lot-line:#9fae9e;--lg-grain:#9b8030;--lg-food:#bc5e48;--lg-market:#397a80;--lg-alert:#b7433a;--lg-cab:#283839}
+:root[data-theme="dark"] #sim-logistics{--lg-lot:#343f3d;--lg-lot-line:#52615c;--lg-grain:#d9bd67;--lg-food:#f49b83;--lg-market:#81d1d2;--lg-alert:#ff8b76;--lg-cab:#252a2d;--lg-land:#29312f;--lg-bed:#454d51;--lg-track:#b1b8ba;--lg-sleeper:#858e91}
+#lg-map .lg-site-label{font-size:12px;font-weight:650}#lg-map .lg-site-count{font-size:10px;font-weight:600}#sim-logistics .lg-metrics>div{padding:7px 10px}#sim-logistics .lg-metrics strong{font-size:20px;line-height:1.3}#sim-logistics .lg-metrics>div:nth-child(4) strong{color:var(--lg-grain)}#sim-logistics .lg-panel .panel-body{gap:12px}#sim-logistics .lg-chain{padding:6px 8px}#lg-inventory{max-height:180px}#lg-gridfill{opacity:.25}
+
+/* Неоткрытые отрасли не отвлекают в начале игры. */
+#sim-logistics .lg-chain-locked{opacity:.45;border-style:dashed}
+
+/* Игровая экономика, компактные индикаторы и выбор улучшений. */
+#sim-logistics .lg-stage{position:relative}
+#sim-logistics .lg-resources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.lg-resources>div{padding:6px 7px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2)}.lg-resources small{display:block;font-size:10px;color:var(--fg-3)}.lg-resources strong{font:700 18px var(--f-mono);color:var(--fg)}.lg-resources .lg-empty{color:var(--lg-alert)}
+#sim-logistics .lg-speed .btn{min-width:30px;padding:4px 7px;font-size:11px}#sim-logistics .lg-speed .btn::before,#sim-logistics #lg-free::before,#sim-logistics #lg-strategy::before{display:none!important;content:none!important}
+#sim-logistics .lg-notice[hidden]{display:none!important}.lg-notice{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:#101513a8;backdrop-filter:blur(3px);padding:16px}.lg-notice-card{width:min(420px,100%);max-height:95%;overflow:auto;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:22px;box-shadow:0 12px 40px #0005}.lg-notice-card small{font-size:10px;letter-spacing:.12em;color:var(--accent-text)}.lg-notice-card h2{font-size:24px;margin:7px 0}.lg-notice-card p{font-size:13px;line-height:1.5;color:var(--fg-2);margin:0 0 16px}.lg-notice-actions{display:grid;gap:8px}.lg-notice-actions button{font:inherit;text-align:left;border:1px solid var(--line);border-radius:7px;background:var(--panel-2);color:var(--fg);padding:11px;cursor:pointer}.lg-notice-actions button:hover{border-color:var(--accent);background:var(--accent-soft)}.lg-notice-actions strong,.lg-notice-actions span{display:block}.lg-notice-actions span{font-size:11px;color:var(--fg-2);margin-top:4px}
+#lg-map .lg-risk{fill:none;stroke:var(--lg-alert);stroke-width:2.4;stroke-linecap:round;pointer-events:none}#lg-map .lg-pin{stroke:var(--lg-label);stroke-width:.7;pointer-events:none}#lg-map .lg-risk-text{fill:var(--lg-alert);font-weight:750}#lg-inventory .lg-critical{border-color:var(--lg-alert)}#lg-inventory .lg-critical b{color:var(--lg-alert)}
+#lg-map .lg-station-roof{pointer-events:none}#sim-logistics .lg-strategy .btns{flex-wrap:wrap}#lg-traffic{line-height:1.45}
+
+/* Network edition: compact graphite information plates, independent of theme. */
+#lg-map .lg-plaque-shadow{fill:#101316;opacity:.23;stroke:none}
+#lg-map .lg-plaque-base{fill:#252b2d;stroke:#687471;stroke-width:.7}
+#lg-map .lg-site-label{fill:#f2f4ef;stroke:none;font-size:11.5px;font-weight:700}
+#lg-map .lg-site-count{fill:#e3e9e3;stroke:none;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums}
+#lg-map .lg-gauge-track{fill:#495352}#lg-map .lg-pin{stroke:#252b2d;stroke-width:.7}
+#lg-map .lg-plaque-danger{stroke:#fa8878;fill:#402c2d}#lg-map .lg-risk-text{fill:#ff9b8a}
+#lg-map .lg-tier-badge{fill:var(--lg-ink);font:800 10px system-ui;paint-order:stroke;stroke:var(--lg-lot);stroke-width:3px;text-anchor:middle}
+#lg-map .lg-express-track{stroke:#6cc9e3;stroke-width:2.4;stroke-dasharray:5 4;opacity:.95;pointer-events:none}
+#lg-map .lg-removal-track{stroke:#ff9a49;stroke-width:6;stroke-dasharray:6 5;opacity:.9;pointer-events:none}
+#sim-logistics .lg-resources{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#sim-logistics .lg-resources>div,#sim-logistics .lg-metrics>div{background:#25282c;color:#edf0ed;border:1px solid #454a4c;box-shadow:none;border-radius:9px;padding:8px 10px}
+#sim-logistics .lg-resources small,#sim-logistics .lg-metrics small{color:#aeb7b6}#sim-logistics .lg-resources strong,#sim-logistics .lg-metrics strong{color:#f0f2ef}#sim-logistics #lg-score{color:#ffab69}#sim-logistics #lg-budget-express{color:#83cde4}#sim-logistics .lg-resources .lg-empty{color:#ff8b76}
+#sim-logistics .lg-notice-card{background:#23272b;color:#f3f4f0;border:1px solid #54595b;border-radius:15px;padding:22px;box-shadow:0 18px 55px #0008}
+#sim-logistics .lg-notice-card small{color:#ffab69}#sim-logistics .lg-notice-card p{color:#b7c0bd}
+#sim-logistics .lg-notice-actions button{display:flex;align-items:center;gap:12px;background:#30363a;border:1px solid #4c5556;color:#f1f3ef;border-radius:9px;padding:12px;min-height:60px;transition:background .15s,border-color .15s}
+#sim-logistics .lg-notice-actions button:hover,#sim-logistics .lg-notice-actions button:focus-visible{background:#40362d;border-color:#f9a260}#sim-logistics .lg-notice-actions span{color:#c0c9c6}#sim-logistics .lg-upgrade-icon{font:700 23px/1 system-ui;color:#ffab69;background:#44372f;width:38px;height:38px;border-radius:8px;display:grid;place-items:center;flex:none;font-style:normal}
+#sim-logistics #lg-express::before,#sim-logistics #lg-express::after{display:none!important;content:none!important}#sim-logistics #lg-express{font-size:11px;min-width:0}#sim-logistics .lg-chain{flex-wrap:wrap}#sim-logistics .lg-inventory>div{border-radius:7px}#sim-logistics .lg-event{border-radius:7px}
+
+/* Minimal edition: architectural icons, progressive disclosure, drawing grid. */
+#sim-logistics{--lg-mini-bg:#26312d}
+#lg-map .lg-site-focus{opacity:0;pointer-events:none;transition:opacity .15s ease}
+#lg-map .lg-related .lg-site-focus{opacity:.65}
+#lg-map .lg-inspected .lg-site-focus,#lg-map .lg-site:focus-visible .lg-site-focus{opacity:1;stroke-width:2}
+#lg-map .lg-site:focus{outline:none}
+#lg-map .lg-status-mini,#lg-map .lg-tier-mark,#lg-map .lg-alert-mini{pointer-events:none}
+#lg-map .lg-mini-timer{font:700 8px system-ui,sans-serif;fill:#ffab9f;text-anchor:middle;stroke:none}
+#lg-map #lg-gridfill{opacity:0;transition:opacity .16s ease}
+#lg-map.lg-building #lg-gridfill{opacity:.7}
+#lg-map.lg-clean-view .lg-status-mini,#lg-map.lg-clean-view .lg-tier-mark,#lg-map.lg-clean-view #lg-reserved,#lg-map.lg-clean-view .lg-site-focus{display:none}
+#lg-map.lg-clean-view .lg-in-danger .lg-status-mini{display:inline}
+#sim-logistics .lg-inspect{position:absolute;z-index:5;left:13px;bottom:76px;width:min(285px,calc(100% - 26px));padding:11px 13px;border-radius:9px;background:#252b2df5;border:1px solid #525d5b;color:#f1f3ef;box-shadow:0 6px 20px #0003;pointer-events:none;display:grid;gap:4px;font-size:11px;line-height:1.4}
+#sim-logistics .lg-inspect[hidden]{display:none!important}
+#sim-logistics .lg-inspect strong{font-size:13px}#sim-logistics .lg-inspect span{color:#e0e5e1}#sim-logistics .lg-inspect small{color:#b1c2bb;font-size:10px}
+#sim-logistics #lg-clean{font-size:11px;min-height:28px;align-self:flex-start}
+#sim-logistics #lg-clean::before,#sim-logistics #lg-clean::after{display:none!important;content:none!important}
+#sim-logistics .lg-key-dot{border-radius:50%;background:var(--lg-goods);width:7px;height:7px}
+#sim-logistics .lg-key-stock{background:var(--lg-ore);width:7px;height:7px;border-radius:1px;margin-left:4px}
+@media(prefers-reduced-motion:reduce){#lg-map #lg-gridfill,#lg-map .lg-site-focus{transition:none}}
+
+#sim-logistics .lg-view-tools .btn{font-size:11px;min-width:0;min-height:30px}#sim-logistics #lg-photo::before,#sim-logistics #lg-photo::after{display:none!important;content:none!important}
+
+#sim-logistics .lg-stage .lg-view-tools{display:flex;align-items:center;gap:4px;pointer-events:auto;flex:none;margin-left:auto}#sim-logistics .lg-stage .lg-view-tools .btn{padding:4px 9px;min-height:27px;white-space:nowrap}#sim-logistics .lg-stage .lv-map-tools{margin-left:0}@media(max-width:720px){#sim-logistics .lg-stage .lg-view-tools .btn{padding:3px 5px;font-size:10px}#sim-logistics .lg-stage .stage-head{flex-wrap:wrap}}
+
+
+/* --- HUD cleanup, icons and light grass refinements --- */
+#lg-overview-tab{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13h6V5H4zm10 6h6v-8h-6zM4 19h6v-4H4zm10-8h6V5h-6z'/%3E%3C/svg%3E")}
+#lg-build-tab{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21h18M5 16l12-12 3 3L8 19l-4 1zM14 7l3 3'/%3E%3C/svg%3E")}
+#lg-industry-tab{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21V9l6 3V7l5 3V5l7 4v12zM7 17h2m3 0h2m3 0h1'/%3E%3C/svg%3E")}
+#lg-clean{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3C/svg%3E")}
+#lg-photo{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h3l2-3h6l2 3h3v11H4z'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E")}
+#lg-strategy{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 20V5m0 0c3 0 4 2 6 2s3-2 6-2v9c-3 0-4 2-6 2s-3-2-6-2'/%3E%3C/svg%3E")}
+#lg-free{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 8.5c2 0 3.3 7 5.5 7 1.8 0 3-1.3 3-3s-1.2-3-3-3c-2.2 0-3.5 7-5.5 7C5.6 16.5 4 15 4 13s1.6-3 3.5-3zm9 0c1.9 0 3.5 1.5 3.5 3s-1.6 3-3.5 3c-2 0-3.3-7-5.5-7'/%3E%3C/svg%3E")}
+#lg-express{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2L5 14h5l-1 8 8-12h-5z'/%3E%3C/svg%3E")}
+#sim-logistics .panel-transport .btn,#sim-logistics .panel-tabs .ptab,#sim-logistics .field .btn,#sim-logistics .lg-view-tools .btn{font-size:12px!important;line-height:1.15!important;letter-spacing:0!important;justify-content:flex-start;gap:8px;padding-inline:10px} 
+#sim-logistics .panel-transport .btn::before,#sim-logistics .panel-tabs .ptab::before,#sim-logistics .field .btn::before,#sim-logistics .lg-view-tools .btn::before{width:16px;height:16px;display:inline-block!important} 
+#sim-logistics .panel-tabs .ptab{min-height:44px;text-align:left} 
+#sim-logistics .panel-transport{padding:8px 12px 10px} 
+#sim-logistics .panel-body{padding-top:10px} 
+#sim-logistics .lg-panel .panel-body{min-height:0;overflow:auto} 
+#sim-logistics .lg-tabs{grid-template-columns:repeat(3,minmax(0,1fr))} 
+#sim-logistics .lg-stage .lg-view-tools .btn{min-height:30px} 
+#sim-logistics .lv-map-tools button{font-size:15px!important;line-height:1!important;justify-content:center;padding:0 6px} 
+#sim-logistics .lv-map-tools button::before,#sim-logistics .lv-map-tools button::after{display:none!important;content:none!important} 
+#sim-logistics .lg-speed .btn{font-size:11px!important;line-height:1!important;justify-content:center;padding:6px 8px} 
+#sim-logistics .lg-speed .btn::before,#sim-logistics .lg-notice-actions button::before{display:none!important;content:none!important} 
+#sim-logistics .lg-notice-actions button{font-size:12px!important;line-height:1.25!important;justify-content:flex-start} 
+#sim-logistics #lg-free,#sim-logistics #lg-strategy{justify-content:flex-start} 
+#sim-logistics .lg-top{padding-bottom:4px} 
+#sim-logistics .lg-event{font-size:11px} 
+#sim-logistics .lg-inventory{max-height:172px} 
+#sim-logistics .lg-view-tools .btn,#sim-logistics #lg-clean,#sim-logistics #lg-photo{min-width:0;font-size:11px!important} 
+#sim-logistics #lg-clean::before,#sim-logistics #lg-photo::before{display:inline-block!important} 
+:root[data-theme="light"] .stage{background:radial-gradient(ellipse at 50% 46%,#edf5e8,#dbe9d1 92%)}
+:root[data-theme="light"] #sim-logistics{--lg-land:#dce8d2;--lg-land-2:#d3e0c6;--lg-meadow:#bdd4ad} 
+@media(max-width:720px){#sim-logistics .panel-tabs .ptab{min-height:40px;font-size:11px!important;padding-inline:7px}#sim-logistics .panel-transport .btn,#sim-logistics .field .btn,#sim-logistics .lg-view-tools .btn{font-size:11px!important;padding-inline:8px}#sim-logistics .panel-body{padding:8px}}
+
+/* Regional palettes: readable natural terrain, no decorative obstacles. */
+#sim-logistics{--lg-grove:#abc69b;--lg-stone:#92958a;--lg-sand:#c9c7a0;--lg-flower:#d2a153}
+:root[data-theme="dark"] #sim-logistics{--lg-grove:#364b3d;--lg-stone:#777f7b;--lg-sand:#677268;--lg-flower:#bda76b}
+:root[data-theme="light"] #sim-logistics[data-biome="forest"]{--lg-land:#d2e4c2;--lg-meadow:#c0d7a8;--lg-forest:#668b61;--lg-green:#87a974}
+:root[data-theme="light"] #sim-logistics[data-biome="river"]{--lg-land:#d8e9ca;--lg-meadow:#c5dbb3;--lg-water:#92c4dc;--lg-water-2:#66a7c6;--lg-bank:#79aec4;--lg-shore:#c7dac0}
+:root[data-theme="light"] #sim-logistics[data-biome="industrial"]{--lg-land:#dce6c9;--lg-meadow:#cbd8b3;--lg-stone:#9c9d8b;--lg-grove:#b6c79b}
+:root[data-theme="dark"] #sim-logistics[data-biome="forest"]{--lg-land:#26332b;--lg-forest:#5b805d;--lg-green:#6c8b64;--lg-meadow:#37483a}
+:root[data-theme="dark"] #sim-logistics[data-biome="river"]{--lg-land:#293632;--lg-water:#34667d;--lg-water-2:#214a62;--lg-bank:#477b8c;--lg-meadow:#3b4d3f}
+:root[data-theme="dark"] #sim-logistics[data-biome="industrial"]{--lg-land:#30352e;--lg-stone:#85857a;--lg-meadow:#404737}
+#sim-logistics #lg-map{background:var(--lg-land)}.lg-biome-name{color:var(--accent-text);font-weight:650}
+#sim-logistics #lg-clean::before,#sim-logistics #lg-photo::before,#sim-logistics #lg-express::before,#sim-logistics #lg-strategy::before,#sim-logistics #lg-free::before{content:''!important;display:inline-block!important;width:14px;height:14px}
+
+/* Continuous natural districts; quiet land beneath clear rail corridors. */
+#sim-logistics{--lg-rockland:#b4b59e}
+:root[data-theme="dark"] #sim-logistics{--lg-rockland:#484c42}
+:root[data-theme="light"] #sim-logistics[data-biome="industrial"]{--lg-rockland:#b7b49e}
+
+:root[data-theme="light"] #sim-logistics .lg-resources>div,:root[data-theme="light"] #sim-logistics .lg-metrics>div{background:var(--panel-2);border-color:var(--line-2);color:var(--fg)}
+:root[data-theme="light"] #sim-logistics .lg-resources small,:root[data-theme="light"] #sim-logistics .lg-metrics small{color:var(--fg-2)}
+:root[data-theme="light"] #sim-logistics .lg-resources strong,:root[data-theme="light"] #sim-logistics .lg-metrics strong{color:var(--fg)}
+:root[data-theme="light"] #sim-logistics #lg-score{color:var(--accent-text)}
+:root[data-theme="light"] #sim-logistics .lg-resources .lg-empty{color:var(--lg-alert)}
+
+/* Mixed-region palette: distinguish resource parcels without full-map recoloring. */
+:root[data-theme="light"] #sim-logistics[data-biome="mixed"]{--lg-land:#d5e6c7;--lg-meadow:#c5dca9;--lg-grove:#9fbe8b;--lg-rockland:#b4b29c;--lg-stone:#898d80;--lg-forest:#62875b;--lg-green:#85a473}
+:root[data-theme="dark"] #sim-logistics[data-biome="mixed"]{--lg-land:#29352e;--lg-meadow:#3c503b;--lg-grove:#3b5943;--lg-rockland:#66695a;--lg-stone:#93998a;--lg-forest:#658b65;--lg-green:#81a079}
+
+.lg-biome-legend{display:grid;gap:5px}.lg-biome-legend>div{display:grid;grid-template-columns:9px 1fr;column-gap:7px;align-items:center;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);font-size:11px}.lg-biome-legend i{width:9px;height:9px;border-radius:3px;border:1px solid var(--line-2)}.lg-biome-legend small{grid-column:2;color:var(--fg-3);font-size:10px}
+
+/* Transition landscapes: low contrast, secondary to tracks and industrial sites. */
+:root[data-theme="light"] #sim-logistics[data-biome="mixed"]{--lg-land:#d1e4bf;--lg-fringe:#bdd5a7;--lg-foothill:#c7cbb0;--lg-grassland:#e0ebc7;--lg-grass-stroke:#8ea66e}
+:root[data-theme="dark"] #sim-logistics[data-biome="mixed"]{--lg-fringe:#354638;--lg-foothill:#42483c;--lg-grassland:#364536;--lg-grass-stroke:#728c67}
+
+/* On-demand guide; keep live HUD concise. */
+#sim-logistics .lg-help-btn{display:inline-flex;align-items:center;gap:6px;font-size:11px;min-height:28px;padding:4px 8px;white-space:nowrap}
+#sim-logistics .lg-help-btn::before,#sim-logistics .lg-help-btn::after,#lg-guide-close::before,#lg-guide-done::before{display:none!important;content:none!important}
+#sim-logistics .lg-help-btn svg{width:15px;height:15px;padding:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;flex:none}
+#sim-logistics .lg-bottom{padding:7px 13px;gap:14px}#sim-logistics .lg-bottom span:last-child{margin-left:0}
+.lg-key-express,.lg-key-removal{display:inline-block!important;width:16px!important;height:0!important;border-top:2px dashed #6cc9e3;border-radius:0!important;flex:none}.lg-key-removal{border-color:#ff9a49}
+#sim-logistics .lg-inspect{bottom:45px}
+#lg-guide{box-sizing:border-box;width:min(760px,calc(100vw - 24px));max-height:min(86vh,850px);padding:0;margin:auto;background:var(--panel);color:var(--fg);border:1px solid var(--line-2);border-radius:14px;box-shadow:0 22px 80px #0007;overflow:hidden;z-index:50}
+#lg-guide:not([open]){display:none}#lg-guide[open]{display:flex;flex-direction:column}#lg-guide::backdrop{background:#101318ac;backdrop-filter:blur(3px)}
+.lg-guide-head,.lg-guide-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 22px;flex:none;background:var(--panel);border-bottom:1px solid var(--line)}.lg-guide-head small{font-size:10px;letter-spacing:.11em;color:var(--accent-text)}.lg-guide-head h2{margin:3px 0 0;font-size:26px;line-height:1.15}.lg-guide-head #lg-guide-close{min-width:34px;font-size:23px;line-height:1;padding:4px;justify-content:center}.lg-guide-foot{justify-content:flex-end;border-bottom:0;border-top:1px solid var(--line);padding-block:12px}
+.lg-guide-content{padding:17px 22px 22px;overflow:auto;min-height:0;font-size:13px;line-height:1.65;overscroll-behavior:contain}.lg-guide-content section{margin:0 0 24px;scroll-margin-top:12px}.lg-guide-content h3{font-size:16px;line-height:1.3;margin:0 0 9px;color:var(--fg)}.lg-guide-content p{margin:8px 0;color:var(--fg-2)}.lg-guide-content ol,.lg-guide-content ul{padding-left:21px;margin:10px 0;color:var(--fg-2)}.lg-guide-content li{margin:5px 0}.lg-guide-nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:20px}.lg-guide-nav a{color:var(--fg-2);border:1px solid var(--line);background:var(--panel-2);border-radius:6px;padding:4px 9px;text-decoration:none;font-size:11px}.lg-guide-nav a:hover{color:var(--accent-text);border-color:var(--accent)}
+.lg-guide-demo{width:100%;max-width:580px;height:auto;display:block;margin:12px auto;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:7px}.lg-guide-controls{display:grid;grid-template-columns:minmax(115px,1fr) 2.5fr;gap:0;margin:8px 0}.lg-guide-controls dt,.lg-guide-controls dd{padding:8px 0;border-bottom:1px solid var(--line);margin:0}.lg-guide-controls dt{font-weight:650;padding-right:10px}.lg-guide-controls dd{color:var(--fg-2)}.lg-guide-chain{display:grid;gap:0;border-left:3px solid var(--accent);background:var(--panel-2);padding:7px 11px;margin:7px 0;border-radius:4px}.lg-guide-chain span{color:var(--fg-3);font-size:11px}.lg-guide-res{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:12px 0}.lg-guide-res div{background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:9px;text-align:center;display:grid;gap:2px}.lg-guide-res strong{font-size:22px;line-height:1.15;color:var(--accent-text);font-variant-numeric:tabular-nums}.lg-guide-res span{color:var(--fg-3);font-size:11px}.lg-guide-symbols{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;margin:12px 0}.lg-guide-symbols span{display:flex;align-items:center;gap:8px;color:var(--fg-2);font-size:12px}.lg-guide-symbols i{display:inline-block;flex:none}.lg-guide-red{color:var(--lg-alert)}.lg-guide-meta{font-size:11px}
+@media(max-width:560px){#lg-guide{max-height:94vh}.lg-guide-head,.lg-guide-foot{padding:12px}.lg-guide-content{padding:12px}.lg-guide-controls{grid-template-columns:1fr}.lg-guide-controls dt{border-bottom:0;padding-bottom:0}.lg-guide-controls dd{padding-top:2px}.lg-guide-symbols{grid-template-columns:1fr}.lg-guide-res{grid-template-columns:1fr 1fr}}

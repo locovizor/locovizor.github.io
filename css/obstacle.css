@@ -1,0 +1,11 @@
+
+.stage svg .rail-obstacle *{filter:none!important;animation:none!important;transition:none!important}
+.obstacle-ground{fill:var(--stage);fill-opacity:.96;stroke:var(--line-2);stroke-width:.9}
+.obstacle-feet{fill:none;stroke:#8b929a;stroke-width:2;stroke-linecap:round}
+.obstacle-bar{fill:#33373d;stroke:#d4a15c;stroke-width:1}
+.obstacle-stripe{fill:#edaa58;stroke:none}
+.obstacle-lamp{fill:#eb7770;stroke:#342c2c;stroke-width:.6}
+.stage svg .cv-lbl-bg{fill-opacity:.97;stroke-width:.75}
+.stage svg .cv-lbl{font-size:8.7px;letter-spacing:0;font-weight:600}
+.stage svg .cv-box{stroke-dasharray:none;stroke-width:1.15}
+.stage svg .cv-box.warn{stroke-width:1.55}

@@ -1,0 +1,17 @@
+
+#sim-build .builder-modebar{padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
+#sim-build .builder-modebar #c-mode{width:100%;min-height:36px;padding:7px 8px;font-size:12px!important}
+#sim-build #c-mode.is-running{background:var(--control);color:var(--fg);border-color:var(--line-2)}
+#sim-build #c-run{flex:none;display:block}
+#sim-build #c-run .dispatch-control{margin:0 12px 8px}
+#sim-build .panel-body{padding:14px 12px;gap:15px}
+#sim-build #c-edit{gap:8px}
+#sim-build #c-edit .btn{min-height:38px;padding:6px;font-size:12px!important}
+#sim-build #c-edit .stand-hint{font-size:11px}
+#sim-build #c-example-name{margin:0;padding:7px 8px;background:var(--panel-2);border:1px solid var(--line);border-radius:5px}
+#sim-build #c-init-len{margin:0}
+#sim-build #builder-drive-tab{min-width:0;font-size:11px!important}
+#sim-build #c-unlock{width:100%}
+#sim-build #c-swl{gap:6px}
+#sim-build #c-swl .btn{min-height:36px;font-size:12px!important;padding:6px 8px}
+@media(max-width:720px){#sim-build .builder-modebar{padding:6px 8px}#sim-build .panel-body{padding:10px}#sim-build #c-run .dispatch-control{margin:0 8px 6px}}

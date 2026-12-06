@@ -1,0 +1,3 @@
+
+.stage svg .cv-leader{stroke:var(--accent);stroke-width:1.1;stroke-linecap:round;fill:none;pointer-events:none;animation:none!important;transition:none!important;filter:none!important}
+.stage svg .cv-leader.warn{stroke:var(--stop)}
