@@ -1,5 +1,5 @@
 /* Детерминированная карта: геометрия воды общая для рендера, мостов и зданий. */
-(function(){'use strict';
+(function installWorld(){'use strict';
 const MAX=4,S=40, bounds=l=>l>=4?{x0:-14,y0:-9,x1:41,y1:27}:({x0:3-4*l,y0:2-Math.floor(8*l/3),x1:23+4*l,y1:16+Math.ceil(8*l/3)});
 function rng(seed){
  let a=seed>>>0;
@@ -9,24 +9,26 @@ function rng(seed){
  return random;
 }
 function segmentDistance(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)}
-function lineDistance(x,y,pts){let d=Infinity;for(let i=1;i<pts.length;i++)d=Math.min(d,segmentDistance(x,y,pts[i-1],pts[i]));return d}
-function polygonDistance(x,y,pts){let inside=false,d=Infinity;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[j],b=pts[i];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;d=Math.min(d,segmentDistance(x,y,a,b))}return inside?-d:d}
-// Exact polygon clearance, including crossings between edges.
-function segmentGap(a,b,c,d){const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);const u=cross(a,b,c),v=cross(a,b,d),w=cross(c,d,a),z=cross(c,d,b);if(u*v<0&&w*z<0)return 0;return Math.min(segmentDistance(...a,c,d),segmentDistance(...b,c,d),segmentDistance(...c,a,b),segmentDistance(...d,a,b))}
-function polygonGap(a,b){if(polygonDistance(...a[0],b)<=0||polygonDistance(...b[0],a)<=0)return 0;let gap=Infinity;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){gap=Math.min(gap,segmentGap(a[i],a[(i+1)%a.length],b[j],b[(j+1)%b.length]));if(gap===0)return 0}return gap}
+const {shape,wasm}=LV;
+const lineDistance=(x,y,p)=>wasm.distance(x,y,shape(p),p.length,false);
+const polygonDistance=(x,y,p)=>wasm.distance(x,y,shape(p),p.length,true);
+function polygonGap(a,b){
+ const slot=shape(a);
+ return wasm.polygon_gap(slot,a.length,shape(b,slot),b.length);
+}
 function riverXAt(pts,y){for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if(y>=a[1]&&y<=b[1])return a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])}return pts[pts.length-1][0]}
 const BIOMES=[{id:'forest',name:'Лесной край',width:.88,lake:true},{id:'river',name:'Речная долина',width:1.28,lake:true},{id:'industrial',name:'Каменистая равнина',width:.94,lake:false}];
-function create(seed,scenario='legacy'){
+function create(seed,scenario='legacy',prepared=null){
  const random=rng(seed), ri=(a,b)=>a+Math.floor(random()*(b-a+1)), whole=bounds(MAX), biome=BIOMES[ri(0,2)], mirror=random()<.5?-1:1;
  // Authored river profiles, with small seeded changes and no drift outside the central corridor.
  const profiles={forest:[[0,0,-1.5,-1.5,1,1,0,0,-2,-2,0],[1,1,0,-2,-2,0,0,2,2,0,0],[-2,-2,0,0,2,1,-1,-1,0,1,1]],river:[[-1,-1,1.5,1.5,-.5,-.5,2,2,0,0,-1],[1,1,-1.5,-1.5,0,2,2,0,-1,-1,0],[0,-2,-2,0,1.5,1.5,0,-2,-2,0,1]],industrial:[[1,1,-1,-1,1,1,-.5,-.5,1.5,1.5,0],[0,0,2,2,0,0,-2,-2,0,0,1],[-1,-1,1,1,0,-1,-1,1,1,0,0]]};
  const riverRandom=rng((seed^0x72ca31)>>>0), drift=(riverRandom()-.5)*.65, profile=Math.floor(riverRandom()*3);
  const main=profiles[biome.id][profile].map((v,i)=>[13+mirror*(v+drift)+(riverRandom()-.5)*.25,-12+i*5]);
- const rivers=scenario==='legacy'?[{pts:main,w:biome.width}]:LGScenarios.water(seed,scenario,riverRandom),lakes=[];
- const riverDistance=(x,y)=>scenario==='legacy'?lineDistance(x,y,main)-biome.width:Math.min(...rivers.map(r=>lineDistance(x,y,r.pts)-r.w));
+ const rivers=prepared?.rivers??(scenario==='legacy'?[{pts:main,w:biome.width}]:LGScenarios.water(seed,scenario,riverRandom)),lakes=prepared?.lakes??[];
+ const riverDistance=(x,y)=>{let d=Infinity;for(const r of rivers)d=Math.min(d,lineDistance(x,y,r.pts)-r.w);return d};
  function hash(x,y){let n=Math.imul(x+101,374761393)^Math.imul(y+103,668265263)^seed;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296}
  const sideX=x=>13+mirror*(x-13);
- if(biome.lake&&scenario!=='plain'){
+ if(!prepared&&biome.lake&&scenario!=='plain'){
   const rx=biome.id==='river'?3.15:2.85,ry=biome.id==='river'?2.45:2.15;
   const lakeRandom=rng((seed^0xa51c2e)>>>0), bay=.48+lakeRandom()*.18;
   const shape=(biome.id==='forest'?[[-1,-.1],[-.85,-.65],[-.35,-.94],[.24,-1],[.70,-.76],[1,-.3],[.83,.08],[.98,.46],[.60,.87],[.02,1],[-.45,.85],[-.85,.52]]:[[-1,-.34],[-.82,-.69],[-.46,-.96],[-.06,-1],[.48,-.94],[.90,-.62],[1,-.13],[bay,.09],[.88,.43],[.67,.82],[.25,1],[-.34,.91],[-.77,.66],[-.99,.22]]).map(([u,v])=>[u*(.94+lakeRandom()*.10),v*(.94+lakeRandom()*.10)]);
@@ -35,27 +37,21 @@ function create(seed,scenario='legacy'){
   if(!options.length){const cx=sideX(-5),cy=19;const pts=shape.map(([u,v])=>[cx+mirror*u*rx,cy+v*ry]);if(pts.every(p=>riverDistance(...p)>=3.4))options.push({x:cx,y:cy,pts,score:100})}
   options.sort((a,b)=>a.score-b.score);if(options.length)lakes.push(options[0]);
  }
- const distance=(x,y)=>Math.min(riverDistance(x,y),...lakes.map(l=>polygonDistance(x,y,l.pts)));
+ const distance=(x,y)=>lakes.length?Math.min(riverDistance(x,y),polygonDistance(x,y,lakes[0].pts)):riverDistance(x,y);
  const water=(x,y)=>distance(x,y)<=0;
  // A polygon is dry only if its full boundary AND interior avoid every water body.
  function dryParcel(pts,margin){
-  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
-  for(const [x,y] of pts){minX=Math.min(x,minX);maxX=Math.max(x,maxX);minY=Math.min(y,minY);maxY=Math.max(y,maxY)}
-  for(const r of rivers){
-   const gap=r.w+margin;
-   for(let j=1;j<r.pts.length;j++){
-    const a=r.pts[j-1],b=r.pts[j];
-    if(Math.max(a[0],b[0])+gap<minX||Math.min(a[0],b[0])-gap>maxX||Math.max(a[1],b[1])+gap<minY||Math.min(a[1],b[1])-gap>maxY)continue;
-    if(polygonDistance(...a,pts)<=0||polygonDistance(...b,pts)<=0)return false;
-    for(let i=0;i<pts.length;i++)if(segmentGap(pts[i],pts[(i+1)%pts.length],a,b)<gap)return false;
-   }
-  }return lakes.every(l=>polygonGap(pts,l.pts)>=margin);
+  const i=shape(pts);
+  for(const r of rivers)if(!wasm.dry(i,pts.length,shape(r.pts,i),r.pts.length,r.w+margin))return false;
+  return lakes.every(l=>polygonGap(pts,l.pts)>=margin);
  }
-
  // Test the entire visible site, not merely its grid anchor.
- const landCache=new Map();
+ const landCache=prepared?.land??new Map();
  const landSite=(x,y)=>{const k=x+","+y;if(landCache.has(k))return landCache.get(k);const ok=dryParcel([[x-.9,y-1.8],[x+.9,y-1.8],[x+.9,y+.6],[x-.9,y+.6]],.18);landCache.set(k,ok);return ok};
- const coastal=(x,y)=>distance(x,y)<2.8&&distance(x,y)>.15;
+ const coastal=(x,y)=>{const d=distance(x,y);return d<2.8&&d>.15};
+ const zones=prepared?.zones??[],transitions=prepared?.transitions??[],scenery=prepared?.scenery??[];
+ function zoneAt(x,y){return zones.find(z=>Math.abs(x-z.x)<=z.rx*1.1&&Math.abs(y-z.y)<=z.ry*1.1&&polygonDistance(x,y,z.pts)<=0)||null}
+ if(!prepared){
  // Stable composition of named natural areas. Coordinates are full-world coordinates.
  // Three functional biomes coexist. Core parcels reserve usable land for the
  // first raw-material sites; the dominant profile only changes outer scenery.
@@ -63,7 +59,6 @@ function create(seed,scenario='legacy'){
  const production=[['rock',-4,3,4.2,3.1],['grove',-6,9,4.1,3.1],['meadow',-6,23,4.5,3.1],['rock',29,3,4.2,3.0],['grove',29,10,4.4,3.5],['meadow',29,21,4.7,3.5],['rock',5,22,4.2,3.1],['grove',22,22,3.8,3.2],['meadow',4,-4,4.2,2.8],['rock',22,-4,4.0,2.8],['grove',-9,-4,3.3,2.6],['meadow',34,-3,4.0,2.7]];
  const dominant=biome.id==='forest'?'grove':biome.id==='industrial'?'rock':'meadow';
  const outskirts=[[dominant,-9,17,3.0,3.4],[dominant,35,14,3.6,4.2],[dominant,35,24,3.1,2.4],[dominant,10,26,2.7,1.8]];
- const zones=[];
  for(const [id,[kind,ax,ay,rx,ry]] of [...core,...production,...outskirts].entries()){
   const angle=(hash(id+121,42)-.5)*(id<4?.55:1.4), co=Math.cos(angle),si=Math.sin(angle),phase=hash(id+88,15)*Math.PI*2;
   const jitter=id<4?.65:2.5,offsetX=(hash(id+91,3)-.5)*jitter,offsetY=(hash(id+91,4)-.5)*jitter;
@@ -87,7 +82,7 @@ function create(seed,scenario='legacy'){
  // Ecotones: low-density transitional landscape, not new resource biomes.
  // Create a seeded mosaic of small elongated parcels in the gaps between the core zones.
  // Keep this random stream separate so the industrial placement and original zones stay stable.
- const transitions=[], tr=rng((seed^0x6c139bf5)>>>0), start=bounds(0);
+ const tr=rng((seed^0x6c139bf5)>>>0), start=bounds(0);
  const coreZones=zones.slice();
  const candidates=[];
  for(const [area,stepX,stepY,small] of [[start,1.75,1.75,true],[whole,3.2,2.9,false]])for(let y=area.y0+1.1;y<area.y1-.8;y+=stepY)for(let x=area.x0+1.1;x<area.x1-.8;x+=stepX){
@@ -121,9 +116,8 @@ function create(seed,scenario='legacy'){
   if(best)transitions.push(best);
  }
  // Transitional parcels are decorative only: zoneAt and resourceZone still read core zones.
- function zoneAt(x,y){return zones.find(z=>Math.abs(x-z.x)<=z.rx*1.1&&Math.abs(y-z.y)<=z.ry*1.1&&polygonDistance(x,y,z.pts)<=0)||null}
  // Groups have their own deterministic layout and spacing. Objects never float outside their parcel.
- const scenery=[];let groupId=0;const bins=new Map(),cellSize=1.5;
+ let groupId=0;const bins=new Map(),cellSize=1.5;
  const binKey=(x,y)=>Math.floor(x/cellSize)+','+Math.floor(y/cellSize);
  function nearObjects(o){const result=[],ix=Math.floor(o.x/cellSize),iy=Math.floor(o.y/cellSize);for(let y=iy-1;y<=iy+1;y++)for(let x=ix-1;x<=ix+1;x++)result.push(...(bins.get(x+','+y)||[]));return result}
  function register(o){const k=binKey(o.x,o.y);if(!bins.has(k))bins.set(k,[]);bins.get(k).push(o)}
@@ -220,38 +214,11 @@ function create(seed,scenario='legacy'){
    addGroup(items,2);
   }
  }
+ }
  // Continuous terrain tint: one world-space field, independent of viewport or construction.
  // A piecewise-linear contour mesh keeps the result vector, cheap to redraw and export.
- let terrainCache=null;
- function terrainContours(){if(terrainCache)return terrainCache;
-  const step=.75, cols=Math.ceil((whole.x1-whole.x0)/step)+1, rows=Math.ceil((whole.y1-whole.y0)/step)+1;
-  const smooth=t=>t*t*(3-2*t), mix=(a,b,t)=>a+(b-a)*t;
-  function noise(x,y,scale,salt){const X=x/scale,Y=y/scale,ix=Math.floor(X),iy=Math.floor(Y),u=smooth(X-ix),v=smooth(Y-iy);return mix(mix(hash(ix+salt,iy),hash(ix+salt+1,iy),u),mix(hash(ix+salt,iy+1),hash(ix+salt+1,iy+1),u),v)}
-  const nodes=[];
-  for(let j=0;j<rows;j++){const row=[];for(let i=0;i<cols;i++){
-   const x=whole.x0+i*step,y=whole.y0+j*step, n=(noise(x,y,5,381)-.5)*.36+(noise(x,y,2.8,691)-.5)*.12;
-   const nearest={grove:100,rock:100,meadow:100};for(const z of zones){const d=polygonDistance(x,y,z.pts);nearest[z.kind]=Math.min(nearest[z.kind],d)}
-   const score=k=>Math.exp(-(Math.max(0,nearest[k]+.4)**2)/15);
-   const g=score('grove'),r=score('rock'),m=score('meadow');
-   // Competing influence prevents equally strong forest/rock tint on the same land.
-   row.push({x,y,grove:g-.30*r-.13*m+n,rock:r-.33*g-.14*m-n*.65,meadow:m-.25*g-.22*r+n*.7});
-  }nodes.push(row)}
-  function clip(tri,k,threshold){const result=[];for(let j=0;j<tri.length;j++){const a=tri[j],b=tri[(j+1)%tri.length],ia=a[k]>=threshold,ib=b[k]>=threshold;if(ia)result.push(a);if(ia!==ib){const t=(threshold-a[k])/(b[k]-a[k]);result.push({x:mix(a.x,b.x,t),y:mix(a.y,b.y,t)})}}return result}
-  function outline(polys){
-   const links=new Map(), id=p=>Math.round(p.x*S*100)+','+Math.round(p.y*S*100);
-   for(const poly of polys){const keys=poly.map(id);for(let i=0;i<keys.length;i++){const a=keys[i],b=keys[(i+1)%keys.length];if(a===b)continue;const reverse=b+'|'+a,k=a+'|'+b;if(links.has(reverse))links.delete(reverse);else links.set(k,[a,b]);}}
-   const from=new Map();for(const [a,b] of links.values()){if(!from.has(a))from.set(a,new Set());from.get(a).add(b)}
-   const result=[], pt=k=>k.split(',').map(v=>Number(v)/100).join(' ');
-   while(links.size){const [a,b]=links.values().next().value;let u=a,v=b;const loop=[a];let closed=false;
-    for(let guard=0;guard<200000;guard++){links.delete(u+'|'+v);from.get(u)?.delete(v);if(v===a){closed=true;break}loop.push(v);const next=from.get(v)?.values().next();if(!next||next.done)break;u=v;v=next.value;}
-    if(closed&&loop.length>=3)result.push('M'+loop.map(pt).join('L')+'Z');
-   }return result.join(' ');
-  }
-  const output=[];for(const [kind,threshold,opacity] of [['meadow',.24,.42],['grove',.24,.35],['rock',.24,.28],['meadow',.62,.22],['grove',.65,.25],['rock',.65,.22]]){
-   const parts=[];for(let j=0;j<rows-1;j++)for(let i=0;i<cols-1;i++){const a=nodes[j][i],b=nodes[j][i+1],c=nodes[j+1][i+1],d=nodes[j+1][i];for(const t of [[a,b,c],[a,c,d]]){const p=clip(t,kind,threshold);if(p.length>=3)parts.push(p)}}
-   output.push({kind,opacity,d:outline(parts)});
-  }return terrainCache=output;
- }
+ let terrainCache=prepared?.contours??null;
+ function terrainContours(){return terrainCache??=LV.contours(seed,zones)}
  const resourceKind={mine:'rock',forest:'grove',farm:'meadow'};
  const zoneNames={rock:'Каменистая равнина',grove:'Лесной край',meadow:'Речная долина'};
  // Anchor and body centre must both belong to the same resource parcel.
@@ -259,6 +226,6 @@ function create(seed,scenario='legacy'){
  function resourceZone(type,x,y){const kind=resourceKind[type];if(!kind)return null;return zones.find(z=>z.kind===kind&&Math.abs(x-z.x)<=z.rx&&Math.abs(y-z.y)<=z.ry&&polygonDistance(x,y,z.pts)<=-.12&&polygonDistance(x,y-.75,z.pts)<=-.35)||null}
  function siteAllowed(type,x,y){return landSite(x,y)&&(!resourceKind[type]||!!resourceZone(type,x,y))&&(type!=='port'||scenario==='plain'||coastal(x,y))}
  function siteBiome(type,x,y){const z=resourceZone(type,x,y)||zoneAt(x,y-.75);return type==='port'&&scenario!=='plain'?'Берег водоёма':z?zoneNames[z.kind]:'Открытая площадка'}
- return {resourceKind,resourceZone,siteAllowed,siteBiome,zoneNames,seed,biome,mirror,random,rivers,lakes,water,distance,landSite,coastal,hash,riverDistance,zones,transitions,zoneAt,scenery,sideX,terrainContours};
+ return {landCache,resourceKind,resourceZone,siteAllowed,siteBiome,zoneNames,seed,biome,mirror,random,rivers,lakes,water,distance,landSite,coastal,hash,riverDistance,zones,transitions,zoneAt,scenery,sideX,terrainContours};
 }
-window.LGWorld={MAX,S,bounds,create,lineDistance,polygonDistance,polygonGap};})();
+window.LGWorld={install:installWorld,MAX,S,bounds,create,lineDistance,polygonDistance,polygonGap};})();

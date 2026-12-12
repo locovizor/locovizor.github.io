@@ -6,10 +6,13 @@
   const {NS,$,el$,svgEl,mmss,clamp}=RL;
 
   const MAX_CARS=8;
-  const LOOK=120,ACC=68,DEC=190,STEP=2,GAP=10;
-  const tailLen=tr=>(tr.len-1)*GAP+12;
-  const effAcc=tr=>ACC/(1+(tr.len-1)*0.11);
-  const effDec=tr=>DEC/(1+(tr.len-1)*0.08);
+  const LOOK=120,STEP=2,GAP=10;
+  const {wasm}=LV;
+  const ids=['O','I','C1','C2'];
+  const indices={O:0,I:1,C1:2,C2:3};
+  const blockName=k=>k<0?null:ids[k>>4]+':'+(k&15);
+  function blockId(k){if(!k)return -1;const [t,n]=k.split(':');return indices[t]*16+Number(n)}
+  const effDec=tr=>wasm.brake(tr.len);
 
   /* ---- геометрия путей ---- */
   const T={};
@@ -21,17 +24,20 @@
   function mk(id,path,n){
     const len=path.getTotalLength();
     const m=Math.max(1,Math.ceil(len/TS)+1);
-    const xs=new Float32Array(m),ys=new Float32Array(m),as=new Float32Array(m);
+    const xs=new Float32Array(m),ys=new Float32Array(m);
     const loop=(id==='O'||id==='I');
+    wasm.preset_track(indices[id],len,n);
+    let angle=0,p=path.getPointAtLength(0);
     for(let i=0;i<m;i++){
-      const p=path.getPointAtLength(Math.min(len,i*TS));
+      const next=(i+1)*TS;
+      const q=path.getPointAtLength(loop?next%len:Math.min(len,next));
+      const dx=q.x-p.x,dy=q.y-p.y;
+      if(dx!==0||dy!==0)angle=Math.atan2(dy,dx)*180/Math.PI;
       xs[i]=p.x;ys[i]=p.y;
-      const q=path.getPointAtLength(loop?(i+1)*TS%len:Math.min(len,(i+1)*TS));
-      const dxa=q.x-p.x,dya=q.y-p.y;
-      // на последнем индексе нециклического пути точки совпадают (оба = len) — берём предыдущий угол
-      as[i]=(dxa===0&&dya===0&&i>0)?as[i-1]:Math.atan2(dya,dxa)*180/Math.PI;
+      wasm.preset_point(indices[id],xs[i],ys[i],Math.fround(angle));
+      p=loop&&next>len?path.getPointAtLength(len):q;
     }
-    T[id]={id,el:path,len,n,bl:len/n,loop,xs,ys,as,ts:TS};
+    T[id]={id,el:path,len,n,bl:len/n,loop,xs,ys,ts:TS};
   }
   mk('O',$('p-outer'),8);mk('I',$('p-inner'),6);mk('C1',$('p-c1'),1);mk('C2',$('p-c2'),1);
   function nearest(tr,x,y){
@@ -43,52 +49,24 @@
     return best*tr.ts;
   }
   const S={sA:nearest(T.O,330,40),sB:nearest(T.I,470,130),sC:nearest(T.I,470,290),sD:nearest(T.O,330,380)};
+  wasm.preset_joins(S.sA,S.sB,S.sC,S.sD);
   const SW={1:{div:false,x:330,y:40},2:{div:false,x:470,y:290}};
 
   const key=st=>{const tr=T[st.t];const s=(st.s%tr.len+tr.len)%tr.len;return st.t+':'+Math.min(tr.n-1,Math.floor(s/tr.bl))};
   const lab=k=>{const a=k.split(':');if(a[0]==='O')return 'О'+(+a[1]+1);if(a[0]==='I')return 'В'+(+a[1]+1);return 'перемычка '+a[0].charAt(1)};
 
+  const flags=()=>Number(SW[1].div)+2*Number(SW[2].div);
   function adv(st,ds){
-    const tr=T[st.t],n=st.s+ds;
-    if(ds>=0){
-      if(st.t==='O'){if(SW[1].div&&st.s<S.sA&&n>=S.sA){st.t='C1';st.s=n-S.sA;return st}}
-      else if(st.t==='I'){if(SW[2].div&&st.s<S.sC&&n>=S.sC){st.t='C2';st.s=n-S.sC;return st}}
-      else if(st.t==='C1'){if(n>=tr.len){st.t='I';st.s=(S.sB+(n-tr.len))%T.I.len}else st.s=n;return st}
-      else if(st.t==='C2'){if(n>=tr.len){st.t='O';st.s=(S.sD+(n-tr.len))%T.O.len}else st.s=n;return st}
-      st.s=n>=tr.len?n-tr.len:n;return st;
-    }
-    if(st.t==='C1'){if(n<0){st.t='O';st.s=(S.sA+n+T.O.len)%T.O.len}else st.s=n;return st}
-    if(st.t==='C2'){if(n<0){st.t='I';st.s=(S.sC+n+T.I.len)%T.I.len}else st.s=n;return st}
-    if(st.t==='I'){if(SW[1].div&&st.s>=S.sB&&n<S.sB){st.t='C1';st.s=Math.max(0,T.C1.len-(S.sB-n));return st}}
-    if(st.t==='O'){if(SW[2].div&&st.s>=S.sD&&n<S.sD){st.t='C2';st.s=Math.max(0,T.C2.len-(S.sD-n));return st}}
-    st.s=n<0?n+tr.len:n;return st;
-  }
-
-  // Заполняет готовый объект instead of creating a new one per call (hot loop).
-  function samplePt(out,t,s){
-    const tr=T[t],len=tr.len;
-    if(s<0)s=(s%len+len)%len;
-    if(s>=len&&tr.loop)s=s%len;
-    if(s>len)s=len;
-    const f=s/tr.ts;let i=Math.floor(f);
-    if(i>tr.xs.length-2)i=tr.xs.length-2;
-    if(i<0)i=0;
-    const segment=Math.min(tr.ts,len-i*tr.ts);
-    const u=segment>0?clamp((s-i*tr.ts)/segment,0,1):0;
-    out.x=tr.xs[i]+(tr.xs[i+1]-tr.xs[i])*u;
-    out.y=tr.ys[i]+(tr.ys[i+1]-tr.ys[i])*u;
-    out.a=wrapA(tr.as[i]+wrapA(tr.as[i+1]-tr.as[i])*u);
-    out.k=tr.id+':'+Math.min(tr.n-1,Math.floor(((s%len+len)%len)/tr.bl));
-    out.t=t;out.s=s;
-    return out;
+    wasm.preset_next(indices[st.t],st.s,ds,flags());
+    const p=LV.out;st.t=ids[p[0]];st.s=p[1];return st;
   }
   function sample(t,s){
-    return samplePt({x:0,y:0,a:0,k:'',t:'',s:0},t,s);
+    wasm.preset_pose(indices[t],s);
+    const p=LV.out;
+    return {x:p[0],y:p[1],a:p[2],s:p[3],k:blockName(p[4]),t};
   }
-
   /* ---- слои (создаются один раз) ---- */
   const gTies=$('g-ties'),gBlk=$('g-blk'),gRoute=$('g-route'),gLamp=$('g-lamp'),gObs=$('g-obs'),gTr=$('g-trains'),gCv=$('g-cv');
-  const ids=['O','I','C1','C2'];
   ids.forEach(id=>{const d=T[id].el.getAttribute('d');svgEl('path',{d,'class':'tie'},gTies);svgEl('path',{d,'class':'cl'},gTies)});
   const blkEls=[];
   ids.forEach(id=>{
@@ -162,7 +140,7 @@
   const obsLayer=RL.obstacleLayer(gObs,gCv);
   function obsStatus(){RL.obstacleStatus('obs-btn',obstacle,trains.some(t=>t.wait&&obstacle&&t.bk===obstacle.k),autoP.enabled);}
 
-  let simT=0,uiT=1;
+  let simT=0;
   const logs=[];
   const logEl=el$('log'),cntEl=el$('cnt');
 
@@ -249,33 +227,14 @@
   }
 
   /* ---- safety / blocks ---- */
-  function blocked(i,k,occs,plans){
-    if(obstacle&&obstacle.k===k)return true;
-    for(let j=0;j<trains.length;j++){
-      if(j===i)continue;
-      if(occs[j][k])return true;
-      if(j<i&&plans[j]&&plans[j].claims[k])return true;
+  function buildNearCache(){
+    wasm.preset_begin(blockId(obstacle?.k),obstacle?.x||0,obstacle?.y||0);
+    for(let i=0;i<trains.length;i++){
+      const tr=trains[i],a=tr.trail,n=a.length,first=Math.max(0,n-1-(tr.len-1)*GAP);
+      for(let j=first;j<n;j+=2)wasm.preset_occupy(i,a[j].x,a[j].y);
+      if((n-1-first)%2)wasm.preset_occupy(i,a[n-1].x,a[n-1].y);
     }
-    return false;
   }
-  // Физические габариты вместо взаимного захвата целых длинных блоков.
-  // Блоки остаются индикаторами СЦБ; на слияниях действует отдельная блокировка маршрута.
-  const NEAR_STRIDE=2;
-  // Spatial buckets of the same sampled train geometry: no change to safety distances.
-  const nearGrid=new Map(),nearKey=(x,y)=>Math.floor(x/24)*128+Math.floor(y/24);
-  function buildNearCache(){nearGrid.clear();trains.forEach((tr,i)=>{
-    const a=tr.trail,n=a.length,first=Math.max(0,n-1-(tr.len-1)*GAP);
-    const put=p=>{const k=nearKey(p.x,p.y);let bucket=nearGrid.get(k);if(!bucket)nearGrid.set(k,bucket=[]);bucket.push([p,i]);};
-    for(let j=first;j<n;j+=NEAR_STRIDE)put(a[j]);if((n-1-first)%NEAR_STRIDE)put(a[n-1]);
-  });}
-  function nearOtherTrain(i,x,y){
-    if(obstacle){const dx=x-obstacle.x,dy=y-obstacle.y;if(dx*dx+dy*dy<22*22)return true;}
-    const k=nearKey(x,y);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-      const bucket=nearGrid.get(k+dx*128+dy);if(!bucket)continue;
-      for(const [p,j] of bucket)if(j!==i){const a=x-p.x,b=y-p.y;if(a*a+b*b<24*24)return true;}}
-    return false;
-  }
-  const _pp={x:0,y:0,a:0,k:'',t:'',s:0};
   const MERGE_HOLD=76,MERGE_EXIT=34;
   const merges=[{branch:'C1',ring:'I',pos:S.sB,owner:null},{branch:'C2',ring:'O',pos:S.sD,owner:null}];
   const forwardDistance=(s,p,len)=>(p-s+len)%len;
@@ -303,19 +262,11 @@
       m.owner=candidates[0]||null;
     }
   }
-  function plan(i,occs,plans){
-    const tr=trains[i],claims={};let db=Infinity,bk=null;
-    const maxLook=LOOK+(tr.len-1)*10;
-    const st={t:tr.st.t,s:tr.st.s};
-    for(let d=STEP;d<=maxLook;d+=STEP){
-      adv(st,STEP);samplePt(_pp,st.t,st.s);const k=_pp.k;
-      if(nearOtherTrain(i,_pp.x,_pp.y)|| (obstacle&&obstacle.k===k)){db=d;bk=k;break;}
-      if(merges.some(m=>m.owner!==tr&&mergeDistance(st,m)<=MERGE_HOLD)){
-        db=d;bk=k;break;
-      }
-      claims[k]=1;
-    }
-    return {db,bk,claims};
+  function plan(i){
+    const tr=trains[i],st=tr.st;
+    const locked=Number(merges[0].owner!==tr)+2*Number(merges[1].owner!==tr);
+    const db=wasm.preset_plan(i,indices[st.t],st.s,LOOK+(tr.len-1)*10,flags(),locked);
+    return {db,bk:blockName(LV.out[0])};
   }
 
   function swLocked(n){const s=SW[n],origin=n===1?'O':'I',branch=n===1?'C1':'C2';return trains.some(tr=>tr.trail.slice(-((tr.len-1)*GAP+1)).some(p=>(p.t===origin||p.t===branch)&&Math.hypot(p.x-s.x,p.y-s.y)<28));}
@@ -331,15 +282,11 @@
   });
   let autoClockP=0;const autoApproachP=new Map();
   // Score the actual available path, not a timer-based random switch.
-  function clearanceP(i,occs,d){
-    const tr=trains[i],st={...tr.st};const max=d+230;
-    for(let x=STEP;x<=max;x+=STEP){
-      adv(st,STEP);samplePt(_pp,st.t,st.s);
-      if(nearOtherTrain(i,_pp.x,_pp.y)||(obstacle&&obstacle.k===_pp.k))return x;
-    }
-    return max;
+  function clearanceP(i,d){
+    const st=trains[i].st,max=d+230;
+    return Math.min(max,wasm.preset_plan(i,indices[st.t],st.s,max,flags(),0));
   }
-  function autoDispatchP(dt,occs){
+  function autoDispatchP(dt){
     if(!autoP.enabled)return;
     autoClockP-=dt;if(autoClockP>0)return;autoClockP=.22;
     const population={O:0,I:0};for(const t of trains){population[t.st.t==='C1'?'I':t.st.t==='C2'?'O':t.st.t]++;}
@@ -349,17 +296,11 @@
       const candidate=options[0];if(!candidate){autoApproachP.delete(n);continue;}
       if(swLocked(n))continue;
       const {i,d}=candidate,old=SW[n].div;
-      SW[n].div=false;const straight=clearanceP(i,occs,d);
-      SW[n].div=true;const branch=clearanceP(i,occs,d);
+      SW[n].div=false;const straight=clearanceP(i,d);
+      SW[n].div=true;const branch=clearanceP(i,d);
       SW[n].div=old;
-      const branchSafe=branch>=d+T[n===1?'C1':'C2'].len+24;
-      const straightSafe=straight>=d+45;
-      let next=old;
-      const fresh=autoApproachP.get(n)!==i;
-      if(!branchSafe&&straightSafe)next=false;
-      else if(branchSafe&&!straightSafe)next=true;
-      else if(branchSafe&&straightSafe&&fresh)next=population[dest]<population[origin]||branch>straight+25;
-      else if(!branchSafe&&!straightSafe){if(old&&straight>branch+35)next=false;}
+      const next=!!wasm.choose_switch(old,autoApproachP.get(n)!==i,d,straight,branch,
+        T[n===1?'C1':'C2'].len,population[dest]<population[origin]);
       autoApproachP.set(n,i);
       if(next!==old){SW[n].div=next;paintSw();const msg='Стрелка '+n+' · '+(next?(n===1?'на внутреннее кольцо':'на внешнее кольцо'):'прямо');autoP.changed(msg);log('Авто: '+msg);}
     }
@@ -395,25 +336,22 @@
   function update(dt){
     simT+=dt;
     if(recovery.tick(dt))return;
-    const occs=trains.map(occ),plans=[];
+    const plans=[];
     buildNearCache();
-    autoDispatchP(dt,occs);
+    autoDispatchP(dt);
     updateMerges();
-    for(let i=0;i<trains.length;i++)plans[i]=plan(i,occs,plans);
+    for(let i=0;i<trains.length;i++)plans[i]=plan(i);
     trains.forEach((tr,i)=>{
-      const pl=plans[i],dec=effDec(tr),acc=effAcc(tr);
-      const limit=Math.sqrt(2*dec*0.7*Math.max(0,pl.db-12));
-      const target=Math.min(tr.speed/100*tr.vmax,limit);
-      const wait=tr.speed>0&&limit<3;
-      const oldV=tr.v;
-      if(tr.v<target)tr.v=Math.min(target,tr.v+acc*dt);else tr.v=Math.max(target,tr.v-dec*dt);
+      const pl=plans[i];
+      const wait=!!wasm.drive(tr.len,tr.v,tr.vmax,tr.speed,pl.db,dt,false);
+      tr.v=LV.out[0];tr.acc+=LV.out[1];
       if(wait&&!tr.wait){
         const reason=obstacle&&pl.bk===obstacle.k?'помеха на пути':'блок '+lab(pl.bk)+' занят';
         log(tr.name+' остановлен: '+reason);
       }
       if(!wait&&tr.wait&&tr.speed>0)log(tr.name+' продолжил движение');
       tr.wait=wait;tr.bk=pl.bk;
-      tr.acc+=(tr.v>oldV?(oldV+tr.v)/2:tr.v)*dt;
+
       while(tr.acc>=STEP){tr.acc-=STEP;adv(tr.st,STEP);pushTrailFwd(tr)}
     });
     if(!obstacle)recovery.check();
@@ -498,14 +436,10 @@
 
   /* ---- animation loop ---- */
   const simPanel=el$('sim-preset');
-  let last=0,idleUntil=0,themeSeen='',wasRunning=false;
-  function resetClock(){last=0;idleUntil=0;themeSeen='';wasRunning=false;}
+  function resetClock(){wasm.reset_clock(0)}
   function frame(ts){
-    const dt=last?Math.min(.075,Math.max(0,(ts-last)/1000)):0;last=ts;
-    const running=!transport.paused,theme=document.documentElement.dataset.theme;
-    if(running){const steps=Math.max(1,Math.ceil(dt/(1/60)));for(let j=0;j<steps;j++)update(dt/steps);idleUntil=ts+1000;}
-    if(running||wasRunning||theme!==themeSeen||ts<idleUntil){draw(dt);themeSeen=theme;}
-    uiT+=dt;if((wasRunning&&!running)||uiT>.18){uiT=0;if(running||wasRunning)ui();}wasRunning=running;
+    const enabled=true;
+    return RL.standFrame(0,ts,enabled,enabled&&!transport.paused,update,draw,ui);
   }
 
   /* ---- controls wiring ---- */
@@ -520,7 +454,7 @@
     clearObstacle(false);
     place();
     transport.resume();
-    last=0;simT=0;logs.length=0;
+    resetClock();simT=0;logs.length=0;
     RL.resetCameraBoxes(cvItems);
     log('Готовый макет сброшен');
     ui();draw();

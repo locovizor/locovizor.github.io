@@ -3,17 +3,25 @@
 'use strict';
 const $=id=>document.getElementById(id), map=$('lg-map'), pane=$('sim-logistics'), tabs=['tab-preset','tab-build','tab-logistics'].map($), layers={terrain:$('lg-terrain'),rails:$('lg-rails'),reserved:$('lg-reserved'),sites:$('lg-sites'),trains:$('lg-trains')};
 const NS='http://www.w3.org/2000/svg', S=LGWorld.S, MAX=LGWorld.MAX, interval=30, LAST_EVENT=23, colors={mine:'var(--lg-ore)',factory:'var(--lg-goods)',port:'var(--lg-port)',forest:'var(--lg-wood)',mill:'var(--lg-planks)',town:'var(--lg-town)',farm:'var(--lg-grain)',food:'var(--lg-food)',market:'var(--lg-market)'}, names={mine:'Шахта',factory:'Металлозавод',port:'Порт',forest:'Лесозаготовка',mill:'Лесопилка',town:'Стройбаза',farm:'Ферма',food:'Пищекомбинат',market:'Рынок'}, recipes={mine:{out:'ore',sec:4},factory:{in:'ore',out:'goods',sec:2.5},port:{in:'goods'},forest:{out:'wood',sec:4.5},mill:{in:'wood',out:'planks',sec:3},town:{in:'planks'},farm:{out:'grain',sec:5},food:{in:'grain',out:'food',sec:3.2},market:{in:'food'}}, cargoNames={ore:'руда',goods:'металлопродукция',wood:'древесина',planks:'стройматериалы',grain:'зерно',food:'продукты'};
+const {wasm,node}=LV;
+const typeBits=Object.fromEntries(Object.keys(recipes).map((t,i)=>[t,1<<i]));
 const E=(tag,attrs={},parent)=>{const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(parent)parent.append(e);return e};
 const key=(x,y)=>`${x},${y}`, pos=k=>k.split(',').map(Number), edge=(a,b)=>[a,b].sort().join('|'), clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-let level=0, event=0, bounds, camera, target, sites=[], edges=new Set(), trains=[], reservations=new Map(), reservedNodes=new Map(), time=0, next=interval, delivered=0, totalOre=0, totalGoods=0, running=false, last=0, uiTime=0, dispatchTime=0, tool='draw', drag=null, lastCell=null, status='', world=null, fleet=4;
-const WEEK=60, OVERLOAD=28, LIMIT=8, START_RAIL=28, START_BRIDGE=5, START_EXPRESS=4, WEEKLY_RAIL=10;
+let level=0, event=0, bounds, camera, target, sites=[], edges=new Set(), trains=[], reservations=new Map(), reservedNodes=new Map(), time=0, next=interval, delivered=0, totalOre=0, totalGoods=0, running=false, tool='draw', drag=null, lastCell=null, status='', world=null, fleet=4;
+const WEEK=60, OVERLOAD=28, START_RAIL=28, START_BRIDGE=5, START_EXPRESS=4;
 const pendingErase=new Set(), express=new Set(), doubleTrack=new Set();
 const preferences=LVStorage.read('lv-logistics-settings');
 let scenario='legacy', destinations=LGScenarios.industry(0,true);
 const accepts=(a,b)=>destinations[a]?.includes(b)??false;
 const hex=()=>scenario==='hex';
 const gridPoint=(x,y)=>LGLattice.point(x,y,hex());
-const railPoint=k=>gridPoint(...pos(k)).map(v=>v*S);
+const pointCaches=[new Map(),new Map()];
+function railPoint(k){
+ const cache=pointCaches[hex()?1:0];
+ let point=cache.get(k);
+ if(!point){point=gridPoint(...pos(k)).map(v=>v*S);cache.set(k,point)}
+ return point;
+}
 const canRailTurn=(from,at,to)=>!hex()||LGLattice.canTurn(railPoint(from),railPoint(at),railPoint(to));
 const turnHint='На гексах проложите обход. За один поворот можно изменить направление только на 60°.';
 const neighbors=(x,y)=>LGLattice.neighbors(x,y,hex());
@@ -25,7 +33,7 @@ let week=1, nextWeek=WEEK, speedFactor=[1,2,3].includes(preferences?.speed)?pref
 let notice=null, failed=false, failedSite=null, best=Number(LVStorage.read('lv-logistics-best'))||0;
 const dockLocks=new Map();
 const {setText,setAttr}=LGHud;
-const terrainBitmap=LGCache.create(map,layers.terrain,[]), railBitmap=LGCache.create(map,layers.rails,['lg-bridge-mask']);
+const terrainBitmap=LGCache.create(map,layers.terrain), railBitmap=LGCache.trackLayer(map,layers.rails);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function say(t){status=t;$('lg-event').textContent=t}
 const rectFor=LGWorld.bounds;
@@ -41,7 +49,7 @@ function setBounds(){
 }
 function valid(x,y){return x>=bounds.x0+1&&x<=bounds.x1-1&&y>=bounds.y0+1&&y<=bounds.y1-1}
 function clearLayers(){Object.values(layers).forEach(n=>n.replaceChildren())}
-const bridgeCache=new Map();function bridge(a,b){const k=edge(key(...a),key(...b));if(bridgeCache.has(k))return bridgeCache.get(k);const [x,y]=gridPoint(...a),[u,v]=gridPoint(...b);let wet=false;for(let i=0;i<=16;i++){const t=i/16;if(world.distance(x+(u-x)*t,y+(v-y)*t)<.14){wet=true;break}}bridgeCache.set(k,wet);return wet}
+const bridgeCache=new Map();function bridge(a,b){if(scenario==='plain')return false;const k=edge(key(...a),key(...b));if(bridgeCache.has(k))return bridgeCache.get(k);const [x,y]=gridPoint(...a),[u,v]=gridPoint(...b);let wet=false;for(let i=0;i<=16;i++){const t=i/16;if(world.distance(x+(u-x)*t,y+(v-y)*t)<.14){wet=true;break}}bridgeCache.set(k,wet);return wet}
 const xy=p=>p.map(n=>Math.round(n*S*100)/100).join(' '), path=(pts,close=false)=>'M'+pts.map(xy).join('L')+(close?'Z':'');
 function waterShapes(parent,fill,extra=0){for(const r of world.rivers)E('path',{d:path(r.pts),stroke:fill,'stroke-width':2*r.w*S+extra*2,fill:'none','stroke-linejoin':'round','stroke-linecap':'round'},parent);for(const l of world.lakes)E('path',{d:path(l.pts,true),fill,stroke:fill,'stroke-width':extra*2,'stroke-linejoin':'round'},parent)}
 function drawTerrain(){
@@ -56,7 +64,7 @@ function drawTerrain(){
   }
  }
  $('lg-periphery-land').setAttribute('d',parcels);$('lg-periphery-plants').setAttribute('d',plants);
- const g=layers.terrain;g.replaceChildren();const land=E('g',{},g),waterG=E('g',{},g),deco=E('g',{id:'lg-nature-objects'},g);
+ const g=layers.terrain;g.replaceChildren();const land=E('g',{},g),waterG=E('g',{},g);
  const P=(parent,d,attrs)=>{if(d)E('path',{d,...attrs},parent)};
  // Continuous low-contrast terrain replaces repeated concentric halos.
  for(const t of world.terrainContours()){const fill=t.kind==='grove'?'var(--lg-fringe)':t.kind==='rock'?'var(--lg-foothill)':'var(--lg-grassland)';P(land,t.d,{fill,opacity:t.opacity,'data-terrain-field':t.kind});}
@@ -66,16 +74,16 @@ function drawTerrain(){
  waterShapes(waterG,'var(--lg-shore)',6);waterShapes(waterG,'var(--lg-bank)',2);waterShapes(waterG,'var(--lg-water)');
  for(const r of world.rivers)P(waterG,path(r.pts),{fill:'none',stroke:'var(--lg-water-2)','stroke-width':r.w*S*.96,'stroke-linecap':'round','stroke-linejoin':'round',opacity:.13});
  for(const l of world.lakes){for(const [scale,opacity] of [[.83,.24],[.61,.26]]){const inner=l.pts.map(([x,y])=>[l.x+(x-l.x)*scale,l.y+(y-l.y)*scale]);P(waterG,path(inner,true),{fill:'var(--lg-water-2)',opacity});}}
- const mask=$('lg-bridge-mask');mask.replaceChildren();const v=viewport(rectFor(MAX));for(const [k,val] of Object.entries({x:v[0]-100,y:v[1]-100,width:v[2]+200,height:v[3]+200}))mask.setAttribute(k,val);waterShapes(mask,'white',7);updateNatureClearance();terrainBitmap.invalidate(terrainBounds);
+ const mask=$('lg-bridge-mask');mask.replaceChildren();const v=viewport(rectFor(MAX));for(const [k,val] of Object.entries({x:v[0]-100,y:v[1]-100,width:v[2]+200,height:v[3]+200}))mask.setAttribute(k,val);waterShapes(mask,'white',7);terrainBitmap.invalidate(terrainBounds);
 }
 // Every sprite component uses its real rendered contour. No group-wide culling.
-function visiblePieces(d=railPath(),area=bounds){
- const index=LGNature.index(d,doublePath()),out=[];
+function visiblePieces(d=railPath(),area=bounds,wide=doublePath()){
+ const index=LGNature.index(d,wide),out=[];
  for(const o of world.scenery){
   if(o.x<area.x0-.5||o.x>area.x1+.5||o.y<area.y0-.5||o.y>area.y1+.5)continue;
   for(const p of LGNature.pieces(o)){
    if(p.box[0]<area.x0*S||p.box[2]>area.x1*S||p.box[1]<area.y0*S||p.box[3]>area.y1*S)continue;
-   if(sites.some(s=>LGNature.siteHit(p,s)))continue;
+   if(sites.some(s=>Math.abs(s.mapX-o.x)<1.5&&Math.abs(s.y-o.y)<2.25&&LGNature.siteHit(p,s)))continue;
    if(LGNature.blocked(p,index,world.distance))continue;
    out.push({o,p});
   }
@@ -83,16 +91,6 @@ function visiblePieces(d=railPath(),area=bounds){
  return out;
 }
 function visibleNature(){return [...new Set(visiblePieces().map(v=>v.o))]}
-function updateNatureClearance(rail=railPath()){
- const deco=$('lg-nature-objects');if(!deco||!world)return;const visible=visiblePieces(rail,rectFor(MAX));
- const signature=visible.map(({o,p})=>o.id+':'+p.id).join(',');if(deco.dataset.visible===signature)return;deco.dataset.visible=signature;deco.replaceChildren();
- const P=(parent,d,attrs)=>{if(d)E('path',{d,...attrs},parent)}, d={},detail={};
- for(const {o,p} of visible){d[o.kind]=(d[o.kind]||'')+p.d+' ';if(p.detail)detail[o.kind]=(detail[o.kind]||'')+p.detail+' ';}
- for(const [kind,color] of Object.entries({pine:'--lg-forest',broad:'--lg-green',rock:'--lg-stone',bush:'--lg-green',heath:'--lg-stone'}))P(deco,d[kind],{'data-nature-kind':kind,fill:`var(${color})`,opacity:.83});
- for(const kind of ['pine','broad','rock'])P(deco,detail[kind],{fill:kind==='rock'?'var(--lg-roof)':'var(--lg-land)',opacity:kind==='rock'?.29:.22,'data-nature-detail':kind});
- for(const [kind,color,width] of [['grass','--lg-grass-stroke',1.45],['reed','--lg-forest',1.4],['flower','--lg-flower',2.5],['wave','--lg-wave',1.2]])P(deco,d[kind],{'data-nature-kind':kind,fill:'none',stroke:`var(${color})`,'stroke-width':width,'stroke-linecap':'round','stroke-linejoin':'round',opacity:kind==='wave'?.3:.8});
- terrainBitmap.invalidate(terrainBounds);
-}
 function icon(g,type,c){
  const R=(x,y,w,h,fill,extra={})=>E('rect',{x,y,width:w,height:h,rx:2,fill,...extra},g), P=(d,fill,stroke='none',sw=1,extra={})=>E('path',{d,fill,stroke,'stroke-width':sw,'stroke-linejoin':'round','stroke-linecap':'round',...extra},g), C=(cx,cy,r,fill,extra={})=>E('circle',{cx,cy,r,fill,...extra},g);
  const shade='var(--lg-shadow)',roofLight='var(--lg-roof)',yard='var(--lg-lot)',line='var(--lg-lot-line)';
@@ -134,9 +132,11 @@ function updateInspect(){const el=$('lg-inspect');el.hidden=!hoverSite||!!notice
  const incoming=Object.keys(destinations).filter(type=>accepts(type,v.type)).map(type=>cargoNames[recipes[type].out]);
  $('lg-inspect-flow').textContent=[world.siteBiome(v.type,v.mapX,v.y),r.in?'Приём: '+incoming.join(', '):null,r.out?'Отправка: '+cargoNames[r.out]:null].filter(Boolean).join(' · ');
  $('lg-inspect-values').textContent=[r.in?'Заявки '+v.demand:null,r.out?'Запас '+v.stock:null,r.in?'В пути '+v.incoming:null,r.in&&r.out?'Сырьё '+v.processed:null].filter(Boolean).join(' · ');
- $('lg-inspect-state').textContent=v.overload>0&&!free?'Перегрузка: '+Math.max(0,Math.ceil(OVERLOAD-v.overload))+' с':dockLocks.has(v.k)?'Терминал занят':([...edges].some(e=>e.split('|').includes(v.k))?'Подключено к пути':'Нет подключения');
+ $('lg-inspect-state').textContent=v.overload>0&&!free?'Перегрузка: '+Math.max(0,Math.ceil(OVERLOAD-v.overload))+' с':dockLocks.has(v.k)?'Терминал занят':(neighbors(v.x,v.y).some(p=>edges.has(edge(v.k,key(...p))))?'Подключено к пути':'Нет подключения');
 }
-function addSite(type,x,y){const id=sites.filter(s=>s.type===type).length+1;const r=recipes[type],[mapX]=gridPoint(x,y),s={type,x,y,mapX,k:key(x,y),name:`${type==='port'&&scenario==='plain'?'Сухой порт':names[type]} ${id}`,stock:!r.in&&r.out?4:0,processed:0,incoming:0,production:0,lastJob:-30,lastReceive:time,demand:r.in?2:0,demandClock:0,born:time,overload:0,received:0,shipped:0,tier:1};
+function addSite(type,x,y){const id=sites.filter(s=>s.type===type).length+1;const r=recipes[type],[mapX]=gridPoint(x,y),s={type,x,y,mapX,k:key(x,y),name:`${type==='port'&&scenario==='plain'?'Сухой порт':names[type]} ${id}`,};
+ const mask=(destinations[type]||[]).reduce((m,t)=>m|typeBits[t],0);
+ LV.attachSite(s,sites.length,r,typeBits[type],mask,time);
  const g=E('g',{transform:`translate(${mapX*S} ${y*S-9})`,class:'lg-site',tabindex:0,role:'group','aria-label':s.name+' · '+world.siteBiome(type,mapX,y),'data-site-type':type,'data-site-biome':world.siteBiome(type,mapX,y)},layers.sites);s.g=g;const art=E('g',{class:'lg-site-new'},g);icon(art,type,colors[type]);
  s.focus=E('rect',{class:'lg-site-focus',x:-35,y:-59,width:70,height:58,rx:8,fill:'none',stroke:colors[type],'stroke-width':1.4},art);
  // One row of squares for stock, one row of circles for requests. No persistent labels.
@@ -150,30 +150,47 @@ function addSite(type,x,y){const id=sites.filter(s=>s.type===type).length+1;cons
  s.alert=E('g',{class:'lg-alert-mini',visibility:'hidden'},art);E('rect',{x:-13,y:-69,width:26,height:12,rx:4,fill:'#38292a',stroke:'var(--lg-alert)','stroke-width':.8},s.alert);s.count=E('text',{class:'lg-risk-text lg-mini-timer',x:0,y:-60},s.alert);
  g.addEventListener('pointerenter',()=>{if(!drag&&!notice)setHover(s)});g.addEventListener('pointerleave',()=>{if(hoverSite===s)setHover(null)});g.addEventListener('focus',()=>{if(!drag&&!notice)setHover(s)});g.addEventListener('blur',()=>{if(hoverSite===s)setHover(null)});
  sites.push(s);return s}
-function railPath(){let d=LGRail.track(edges,new Set(sites.map(s=>s.k)),railPoint,hex()?canRailTurn:null);const g=LGRail.graph(edges);for(const site of sites){const [X,Y]=railPoint(site.k);for(const n of g.get(site.k)||[]){const [nx,ny]=gridPoint(...pos(n));if(ny<site.y)continue;const dx=nx-site.mapX,dy=ny-site.y;d+=` M${X} ${Y-16}L${X} ${Y-14}Q${X} ${Y} ${X+dx*14} ${Y+dy*14}`;}}return d;}
+function railPath(links=edges,stations=new Set(sites.map(s=>s.k))){
+ const g=LGRail.graph(links);
+ let d=LGRail.track(links,stations,railPoint,hex()?canRailTurn:null,g);
+ for(const site of sites){if(!g.has(site.k))continue;const [X,Y]=railPoint(site.k);for(const n of g.get(site.k)||[]){const [nx,ny]=gridPoint(...pos(n));if(ny<site.y)continue;const dx=nx-site.mapX,dy=ny-site.y;d+=` M${X} ${Y-16}L${X} ${Y-14}Q${X} ${Y} ${X+dx*14} ${Y+dy*14}`;}}return d;}
 function doublePath(){return doubleTrack.size?LGRail.overlay(edges,doubleTrack,new Set(sites.map(s=>s.k)),railPoint,hex()?canRailTurn:null):''}
-function drawRails(){const d=railPath(), wide=doublePath();updateNatureClearance(d);layers.rails.replaceChildren();
- const draw=(parent,color,width,attrs={})=>E('path',{d,fill:'none',stroke:color,'stroke-width':width,'stroke-linecap':'round','stroke-linejoin':'round',...attrs},parent);
- draw(layers.rails,'var(--lg-bed)',16);
- if([...edges].some(e=>bridge(...e.split('|').map(pos)))){
-  const bridgeLayer=E('g',{mask:'url(#lg-bridge-mask)'},layers.rails);
-  draw(bridgeLayer,'var(--lg-bridge-2)',22);draw(bridgeLayer,'var(--lg-bridge)',19);draw(bridgeLayer,'var(--lg-bed)',13);
-  if(wide){draw(bridgeLayer,'var(--lg-bridge-2)',28,{d:wide});draw(bridgeLayer,'var(--lg-bridge)',26,{d:wide});}
- }
- draw(layers.rails,'var(--lg-sleeper)',11,{'stroke-dasharray':'1.4 5.8','stroke-linecap':'butt'});draw(layers.rails,'var(--lg-track)',7.4);draw(layers.rails,'var(--lg-bed)',4.4);
- if(wide){
-  const parallel=E('g',{class:'lg-double-track'},layers.rails);
-  for(const [color,width] of [['--lg-bed',25],['--lg-double',20],['--lg-bed',17.5],['--lg-double',7],['--lg-bed',4.5]]){
-   draw(parallel,`var(${color})`,width,{d:wide});
+const stripes=new Map(),changedEdges=new Set();
+let overlayWorld;
+function drawRails(batch=false){
+ const stations=new Set(sites.map(s=>s.k));
+ const turn=hex()?canRailTurn:null;
+ railBitmap.render(world,terrainBounds,edges,sites,railPoint,links=>{
+  if(!links.size)return ['','',false];
+  const wide=new Set();
+  let wet=false;
+  for(const e of links){
+   if(doubleTrack.has(e))wide.add(e);
+   if(!wet&&scenario!=='plain')wet=bridgeCache.get(e)??bridge(...e.split('|').map(pos));
   }
+  return [railPath(links,stations),wide.size?LGRail.overlay(links,wide,stations,railPoint,turn):'',wet];
+ },generating||batch);
+ // Keep the continuous dash phase on an express route across tile boundaries.
+ const fresh=overlayWorld!==world;
+ if(fresh){stripes.clear();overlayWorld=world;railBitmap.overlay.replaceChildren()}
+ if(fresh||changedEdges.size){
+  for(const [set,cls] of [[express,'lg-express-track'],[pendingErase,'lg-removal-track']]){
+   let entry=stripes.get(set);
+   if(!set.size){entry?.path.remove();stripes.delete(set);continue}
+   if(!entry){
+    const path=E('path',{class:cls,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'},railBitmap.overlay);
+    entry={path,ink:LGRail.ink(railPoint,turn)};
+    stripes.set(set,entry);
+   }
+   setAttr(entry.path,'d',entry.ink.update(edges,set,stations,changedEdges));
+  }
+  changedEdges.clear();
  }
- for(const [set,cls] of [[express,'lg-express-track'],[pendingErase,'lg-removal-track']]){if(!set.size)continue;const line=LGRail.overlay(edges,set,new Set(sites.map(s=>s.k)),railPoint,hex()?canRailTurn:null);E('path',{d:line,class:cls,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'},layers.rails)}
- refreshResources();updateInspect();drawReserved();railBitmap.invalidate(target);
+ refreshResources();updateInspect();drawReserved();
 }
-function nextExpansion(){return level<MAX&&(event+1)%4===0}
 function refresh(){
  setText($('lg-score'),delivered);setText($('lg-fleet'),`${trains.length} / ${fleet}`);
- $('lg-progress').hidden=free;$('lg-progress').value=clamp(WEEK-(nextWeek-time),0,WEEK);setText($('lg-site-total'),sites.length);
+ $('lg-progress').hidden=free;if(!free)$('lg-progress').value=clamp(WEEK-(nextWeek-time),0,WEEK);setText($('lg-site-total'),sites.length);
  LGHud.transport(running,notice,failed);
  LGHud.updateChains(destinations,sites,names,colors);
  refreshResources();setText($('lg-week'),free?'Свободная игра':`Неделя ${week}`);setText($('lg-week-clock'),free?'':`${Math.max(0,Math.ceil(nextWeek-time))} с`);
@@ -191,20 +208,55 @@ function refresh(){
  updateInspect();
 }
 let placementSalt=0, mapPlacementSalt=0;
-function candidates(type,b,old=null,zone=null){const out=[];const railNodes=new Set([...edges].flatMap(e=>e.split('|'))),railPositions=[...railNodes].map(pos);const related=sites.filter(s=>accepts(type,s.type)||accepts(s.type,type));const anchors={mine:[7,5],factory:[15,6],port:[17,10],forest:[6,8],mill:[8,11],town:[16,12],farm:[20,6],food:[21,9],market:[22,13]};const [ax,ay]=anchors[type];
+const anchors={mine:[7,5],factory:[15,6],port:[17,10],forest:[6,8],mill:[8,11],town:[16,12],farm:[20,6],food:[21,9],market:[22,13]};
+const typeList=Object.keys(recipes);
+let distances=null,distancesDirty=true;
+function nearestTrack(){
+ if(!edges.size)return null;
+ if(distancesDirty||distances?.buffer!==wasm.memory.buffer){
+  distances=new Uint8Array(wasm.memory.buffer,wasm.proximity_ptr(),64*40);
+  distances.fill(12);
+  for(const e of edges){const [a,b]=e.split('|');distances[node(a)]=distances[node(b)]=0}
+  wasm.proximity_update();
+  distancesDirty=false;
+ }
+ return distances;
+}
+function bestLot(type,b,old,zone){
+ const distances=nearestTrack(),related=sites.filter(s=>accepts(type,s.type)||accepts(s.type,type));
+ const [ax,ay]=anchors[type],anchorX=world.sideX(ax),typeSalt=typeList.indexOf(type)*17;
+ let best=null;
  for(let y=b.y0+2;y<=b.y1-2;y++)for(let x=b.x0+2;x<=b.x1-2;x++){
- if(old&&x>old.x0&&x<old.x1&&y>old.y0&&y<old.y1)continue;
- if(zone&&(x<zone[0]||y<zone[1]||x>zone[2]||y>zone[3]))continue;
- const [mapX]=gridPoint(x,y);
- if(!world.siteAllowed(type,mapX,y)||sites.some(s=>Math.hypot(s.mapX-mapX,s.y-y)<3.6)||railNodes.has(key(x,y))||buildingCells(x,y).some(k=>railNodes.has(k)))continue;
- const nearest=related.length?Math.min(...related.map(s=>Math.abs(s.x-x)+Math.abs(s.y-y))):null;
- const shore=world.distance(mapX,y),z=world.zoneAt(mapX,y-.75),nature=world.resourceZone(type,mapX,y);
- // Raw material producers belong to their resource parcel; industry prefers open land.
- const zonePenalty=nature?Math.abs(LGWorld.polygonDistance(mapX,y-.75,nature.pts)+.8)*.65:(z?.kind==='grove'||z?.kind==='rock'?5.5:z?.kind==='meadow'?2.5:0);
- const anchor=Math.hypot(x-world.sideX(ax),y-ay),nearRail=railNodes.size?railPositions.reduce((d,[rx,ry])=>Math.min(d,Math.abs(rx-x)+Math.abs(ry-y)),Infinity):0;
- const score=(nearest===null?anchor*.95:Math.abs(nearest-(old?8:5.5))*.95+anchor*.15)+zonePenalty+(type==='port'&&scenario!=='plain'?Math.abs(shore-1.7)*1.7:0)+Math.min(nearRail,12)*.22+world.hash(x+placementSalt*31,y+Object.keys(recipes).indexOf(type)*17)*1.8;
- out.push({x,y,score});}out.sort((a,b)=>a.score-b.score||a.y-b.y||a.x-b.x);return out;}
-function place(type,old=null,zone=null){const opts=candidates(type,bounds,old,zone);const p=opts[0]||candidates(type,bounds,old)[0]||candidates(type,bounds)[0];return p?addSite(type,p.x,p.y):null}
+  if(old&&x>old.x0&&x<old.x1&&y>old.y0&&y<old.y1)continue;
+  if(zone&&(x<zone[0]||y<zone[1]||x>zone[2]||y>zone[3]))continue;
+  const id=(y+10)*64+x+16;
+  if(distances&&(distances[id]===0||distances[id-64]===0||
+    hex()&&distances[id-64+(y%2?1:-1)]===0))continue;
+  const mapX=hex()&&y%2?x+.5:x;
+  if(!world.siteAllowed(type,mapX,y))continue;
+  let blocked=false;
+  for(const s of sites){
+   const dx=s.mapX-mapX,dy=s.y-y;
+   if(dx*dx+dy*dy<12.96){blocked=true;break}
+  }
+  if(blocked)continue;
+  let nearest=Infinity;
+  for(const s of related)nearest=Math.min(nearest,Math.abs(s.x-x)+Math.abs(s.y-y));
+  const z=world.zoneAt(mapX,y-.75),nature=world.resourceZone(type,mapX,y);
+  const penalty=nature?Math.abs(LGWorld.polygonDistance(mapX,y-.75,nature.pts)+.8)*.65:(z?.kind==='grove'||z?.kind==='rock'?5.5:z?.kind==='meadow'?2.5:0);
+  const anchor=Math.hypot(x-anchorX,y-ay);
+  const score=(!related.length?anchor*.95:Math.abs(nearest-(old?8:5.5))*.95+anchor*.15)+penalty+
+    (type==='port'&&scenario!=='plain'?Math.abs(world.distance(mapX,y)-1.7)*1.7:0)+
+    (distances?distances[id]:0)*.22+world.hash(x+placementSalt*31,y+typeSalt)*1.8;
+  // Row-major traversal preserves the previous y/x tie-break without sorting.
+  if(!best||score<best.score)best={x,y,score};
+ }
+ return best;
+}
+function place(type,old=null,zone=null){
+ const p=bestLot(type,bounds,old,zone)||(zone&&bestLot(type,bounds,old,null))||(old&&bestLot(type,bounds,null,null));
+ return p?addSite(type,p.x,p.y):null;
+}
 function starterPlan(){
  const [a,b,c]=['mine','factory','port'].map(t=>sites.find(v=>v.type===t));if(!a||!b||scenario==='legacy'&&!c)return null;
  const blocked=new Set(sites.flatMap(v=>buildingCells(v.x,v.y))), used=new Set();let wet=0;
@@ -235,15 +287,15 @@ function starterPlan(){
  }
  return find(a.k,b.k)&&(!c||find(b.k,c.k))&&used.size<=START_RAIL-3?used:null;
 }
-function reset(seed,preferredSalt=0){
+function reset(seed,preferredSalt=0,prepared=null){
  end();setTool('draw');setHover(null);running=false;notice=null;failed=false;failedSite=null;
  railBudget=START_RAIL;bridgeBudget=LGScenarios.scenarios[scenario].bridges;expressBudget=START_EXPRESS;week=1;nextWeek=WEEK;
  dockLocks.clear();pendingErase.clear();express.clear();doubleTrack.clear();
  $('lg-notice').hidden=true;level=0;event=0;fleet=4;time=0;next=interval;delivered=totalOre=totalGoods=0;
- sites=[];edges.clear();invalidateNetwork();trains=[];reservations.clear();reservedNodes.clear();clearLayers();
+ wasm.motion_reset();sites=[];edges.clear();invalidateNetwork();trains=[];reservations.clear();reservedNodes.clear();clearLayers();
  let chosen=Number.isInteger(seed)?seed:Math.floor(Math.random()*2147483647);let plan=null;
  for(let attempt=0;attempt<32&&!plan;attempt++){
-   if(attempt%4===0){world=LGWorld.create(chosen+Math.floor(attempt/4),scenario);destinations=LGScenarios.industry(world.seed,scenario==='legacy');bridgeCache.clear();bounds=rectFor(0)}
+   if(attempt%4===0){world=LGWorld.create(chosen+Math.floor(attempt/4),scenario,attempt===0?prepared:null);destinations=LGScenarios.industry(world.seed,scenario==='legacy');bridgeCache.clear();bounds=rectFor(0)}
    sites=[];layers.sites.replaceChildren();placementSalt=(preferredSalt+attempt)%4;
    const slots=[['mine',[5,4,10,9]],['factory',[14,4,20,9]],['port',[13,5,21,14]]];for(const [type,z] of slots){if(type==='port'&&scenario!=='legacy')continue;const a=world.sideX(z[0]),b=world.sideX(z[2]);place(type,null,[Math.min(a,b),z[1],Math.max(a,b),z[3]])}
    plan=starterPlan();
@@ -258,13 +310,14 @@ function reset(seed,preferredSalt=0){
 function displayRegion(){
  pane.dataset.biome='mixed';pane.dataset.scenario=scenario;setText($('lg-biome'),'3 природные зоны');$('lg-biome').title='Профиль региона: '+world.biome.name;
  setBounds();drawTerrain();camera=target.slice();window.LVMapZoom.reset(map,viewport(rectFor(0)));window.LVMapZoom.base(map,camera);
- setText($('lg-seed'),world.seed);drawRails();drag=null;lastCell=null;last=0;dispatchTime=0;uiTime=0;
+ setText($('lg-seed'),world.seed);drawRails();drag=null;lastCell=null;wasm.restore_time(time);resetClock();
 }
 function expand(){
  if(event>=LAST_EVENT)return;
- const growing=nextExpansion(),old=growing?{...bounds}:null;event++;
- if(growing){level++;setBounds()}
- if(free)fleet=Math.min(12,4+Math.floor(event/3));
+ const growing=wasm.expand_region(event,level,fleet,free,next);
+ const old=growing?{...bounds}:null;
+ [event,level,fleet,next]=LV.out;
+ if(growing)setBounds();
  const added=[];for(let i=0;i<(growing?2:1);i++){
    const types=Object.keys(recipes).filter(t=>!added.some(s=>s.type===t));
    const counts=t=>sites.filter(s=>s.type===t).length;
@@ -273,58 +326,48 @@ function expand(){
    const ranked=available.map(t=>({t,score:counts(t)===0?unlock.indexOf(t)-100:counts(t)+world.random()*.45})).sort((a,b)=>a.score-b.score);
    for(const {t} of ranked){const p=place(t,old);if(p){added.push(p);break}}
  }
- drawRails();say(added.length?`${growing?'Новый район':'Новое предприятие'}: ${added.map(s=>s.name).join(' и ')}.`:growing?'Регион расширен.':'Нет свободной площадки для строительства.');next+=interval;refresh()
+ drawRails();say(added.length?`${growing?'Новый район':'Новое предприятие'}: ${added.map(s=>s.name).join(' и ')}.`:growing?'Регион расширен.':'Нет свободной площадки для строительства.');refresh()
 }
-let netDirty=true,netGraph=new Map(),netComponents=new Map();
-function invalidateNetwork(){netDirty=true;}
-function network(){
- if(!netDirty)return netGraph;
- netGraph=LGRail.graph([...edges].filter(e=>!pendingErase.has(e)));netComponents=new Map();let component=0;
- for(const k of netGraph.keys()){if(netComponents.has(k))continue;const q=[k];netComponents.set(k,++component);for(let i=0;i<q.length;i++)for(const n of netGraph.get(q[i])||[]){if(netComponents.has(n))continue;netComponents.set(n,component);q.push(n)}}
- netDirty=false;return netGraph;
+let netDirty=true,locksDirty=true;
+function invalidateNetwork(e){
+ netDirty=true;distancesDirty=true;
+ if(e)changedEdges.add(e);else changedEdges.clear();
 }
-function sameComponent(from,to){network();return netComponents.has(from)&&netComponents.get(from)===netComponents.get(to);}
-function isConnected(from,to){return hex()?!!route(from,to,true):sameComponent(from,to)}
-// Occupied junctions can only be crossed by a geometrically separate opposing movement.
-function route(from,to,ignore=false){
- if(from===to)return [from];
- if(!sameComponent(from,to)||!ignore&&(reservedNodes.has(from)||reservedNodes.has(to)))return null;
- const graph=network(),q=[{k:from,prev:null}],seen=new Set([from]);
- for(let i=0;i<q.length;i++){
-  const current=q[i],{k,prev}=current;
-  if(k===to){const out=[];for(let p=current;p;p=p.prev)out.push(p.k);return out.reverse()}
-  for(const n of graph.get(k)||[]){
-   const occupied=!ignore&&reservedNodes.has(n),arrival=hex()||occupied?k+'>'+n:n;
-   if(seen.has(arrival)||prev&&(prev.k===n||!canRailTurn(prev.k,k,n))||!ignore&&legBlocked(prev?.k,k,n))continue;
-   if(occupied){
-    let ancestor=prev;
-    while(ancestor&&ancestor.k!==n)ancestor=ancestor.prev;
-    if(ancestor)continue;
-   }
-   seen.add(arrival);q.push({k:n,prev:current});
+function syncNetwork(){
+ if(netDirty){
+  wasm.net_reset(hex());
+  for(const e of edges){
+   if(pendingErase.has(e))continue;
+   const [a,b]=e.split('|');
+   wasm.net_link(node(a),node(b),doubleTrack.has(e));
   }
+  wasm.net_commit();netDirty=false;locksDirty=true;
  }
- return null;
+ if(locksDirty){
+  wasm.net_unlock();
+  for(const [k,moves] of reservedNodes){
+   if(!(moves instanceof Map)){wasm.net_lock(node(k),0,0);continue}
+   for(const {from,to} of moves.values())wasm.net_lock(node(k),node(from),node(to));
+  }
+  locksDirty=false;
+ }
 }
-function legBlocked(from,k,to){
- const e=edge(k,to);
- if(reservations.get(e)?.has(doubleTrack.has(e)?k:'*'))return true;
- const moves=reservedNodes.get(k);
- if(!moves)return false;
- if(!from||!(moves instanceof Map)||moves.has('*'))return true;
- return [...moves.values()].some(move=>!LGRail.junctionClear(k,from,to,move,doubleTrack,railPoint));
+function route(from,to,ignore=false){
+ if(!ignore&&(reservedNodes.has(from)||reservedNodes.has(to)))return null;
+ syncNetwork();return LV.route(from,to,ignore);
 }
-
+function isConnected(from,to){return !!route(from,to,true)}
 const CAR_GAP=21;
 function siteMotion(path,a,b){
  const from=key(a.x,a.y-2.05),to=key(b.x,b.y-2.05);
- return LGRail.withLanes(LGRail.motion([from,...path,to],k=>k===from?[a.mapX*S,(a.y-2.05)*S]:k===to?[b.mapX*S,(b.y-2.05)*S]:railPoint(k)),doubleTrack);
+ return LGRail.motion([from,...path,to],k=>k===from?[a.mapX*S,(a.y-2.05)*S]:k===to?[b.mapX*S,(b.y-2.05)*S]:railPoint(k),doubleTrack);
 }
 function drawReserved(){const g=layers.reserved,keep=new Set();for(const t of trains){if(t.phase!=='moving'||!t.segments.length)continue;
   if(!t.reservedArt||t.reservedArt.leg!==t.segments){const d=LGRail.track(new Set(t.segments),new Set([t.a.k,t.b.k]),railPoint);t.reservedArt={leg:t.segments,el:E('path',{d,fill:'none',stroke:t.color,'stroke-width':13,'stroke-opacity':.27,'stroke-linecap':'round','stroke-linejoin':'round'},g)};}
   keep.add(t.reservedArt.el);if(t.reservedArt.el.parentNode!==g)g.append(t.reservedArt.el);
  }for(const node of [...g.children])if(!keep.has(node))node.remove();}
 function reserveLeg(t,path){
+ locksDirty=true;
  t.path=path;t.segments=[];t.locks=[];
  function lock(map,key,lane,value){
   if(!map.has(key))map.set(key,new Map());
@@ -340,14 +383,26 @@ function reserveLeg(t,path){
   t.segments.push(e);
  }
 }
+function applyCost(oldKind,newKind,wet){
+ if(free)return true;
+ const code=wasm.construction(oldKind,newKind,wet,railBudget,bridgeBudget,expressBudget);
+ if(code<0){
+  say(['','Недостаточно рельсов для этого участка.','Мостовые участки закончились. Найдите обход или выберите улучшение.','Скоростные участки закончились. Выберите улучшение на следующей неделе.'][-code]);
+  return false;
+ }
+ [railBudget,bridgeBudget,expressBudget]=LV.out;
+ return true;
+}
 function removeEdge(e){
  if(!edges.delete(e))return false;
- invalidateNetwork();pendingErase.delete(e);
+ railBitmap.changed(e);
+ invalidateNetwork(e);pendingErase.delete(e);
  const fast=express.delete(e),wide=doubleTrack.delete(e);
- if(!free){railBudget+=wide?2:1;if(fast)expressBudget++;if(bridge(...e.split('|').map(pos)))bridgeBudget++}
+ if(!free)applyCost(wide?3:fast?2:1,0,bridge(...e.split('|').map(pos)));
  return true;
 }
 function releaseLeg(t){
+ locksDirty=true;wasm.motion_free(t.motion.id);t.motion=null;
  for(const [map,key,lane] of t.locks){
   const lanes=map.get(key);
   lanes?.delete(lane);
@@ -363,12 +418,12 @@ function finishPendingErase(){
 }
 function startReturn(t){const path=route(t.b.k,t.a.k);if(!path||reservedNodes.has(t.b.k))return false;reserveLeg(t,path);t.motion=siteMotion(path,t.b,t.a);t.distance=0;t.velocity=0;t.returning=true;t.phase='moving';t.wait=0;drawReserved();return true}
 function createTrain(a,b,path){
- const cargo=recipes[a.type].out,color=colors[a.type],motion=siteMotion(path,a,b),amount=Math.min(2,a.stock,b.demand-b.incoming,recipes[b.type].out?capacity(b)-b.processed-b.stock-b.incoming:12);
- if(amount<=0)return;
+ const cargo=recipes[a.type].out,color=colors[a.type],motion=siteMotion(path,a,b),amount=wasm.depart(a.index,b.index,motion.length,time);
+ if(!amount){wasm.motion_free(motion.id);return}
  const t={a,b,path,motion,distance:0,span:CAR_GAP*amount,returning:false,cargo,color,amount,segments:[],cars:[],loads:[],dwell:0,phase:'moving'};
- if(motion.length<=t.span+28)return;
+
  reserveLeg(t,path);dockLocks.set(a.k,t);dockLocks.set(b.k,t);
- a.stock-=amount;a.lastJob=time;b.incoming+=amount;
+
  mountTrain(t);
  drawReserved();
 }
@@ -386,47 +441,43 @@ function mountTrain(t){
 }
 function dispatch(){
  for(const t of trains)if(t.phase==='return-wait')startReturn(t);
- const jobs=[];
- for(const b of sites){
-  const r=recipes[b.type];
-  if(!r.in||b.demand<=b.incoming||dockLocks.has(b.k)||r.out&&b.processed+b.stock+b.incoming>=capacity(b))continue;
-  for(const a of sites){
-   if(!accepts(a.type,b.type)||a.stock<=0||dockLocks.has(a.k)||reservedNodes.has(a.k))continue;
-   const path=route(a.k,b.k);
-   if(path&&path.length>1)jobs.push({a,b,priority:-b.demand*1.4-b.overload*2+path.length*.2-Math.min(60,time-a.lastJob)*.18});
-  }
+ if(trains.length>=fleet)return;
+ syncNetwork();
+ let busy=0;
+ for(const s of sites)if(dockLocks.has(s.k))busy|=1<<s.index;
+ const count=wasm.dispatch(time,busy);
+ for(let i=0;i<count&&trains.length<fleet;i++){
+  const job=wasm.job(i),a=sites[job>>8],b=sites[job&255];
+  if(dockLocks.has(a.k)||dockLocks.has(b.k))continue;
+  const path=route(a.k,b.k);
+  if(path)createTrain(a,b,path);
  }
- jobs.sort((a,b)=>a.priority-b.priority||a.path.length-b.path.length);
- for(const j of jobs){if(trains.length>=fleet)break;if(dockLocks.has(j.a.k)||dockLocks.has(j.b.k)||reservedNodes.has(j.a.k))continue;const p=route(j.a.k,j.b.k);if(p)createTrain(j.a,j.b,p)}
 }
 function renderTrain(t){
  for(let i=0;i<t.cars.length;i++){
   const d=t.distance-i*CAR_GAP,c=t.cars[i];
   if(t.phase!=='moving'||d<27||d>t.motion.length-27){setAttr(c,'visibility','hidden');continue}
-  const [x,y,ang]=LGRail.lanePose(t.motion,d);
+  wasm.motion_pose(t.motion.id,d,true);const view=LV.out,x=view[0],y=view[1],ang=view[2];
   setAttr(c,'visibility','visible');setAttr(c,'transform',`translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${ang.toFixed(2)})`);
  }
 }
 function expressAt(t){return express.size>0&&express.has(LGRail.edgeAt(t.motion,t.distance))}
-function upgradeIndustry(site){
- const age=[0,65,145,250][site.tier];
- const volume=[0,10,24,45][site.tier];
- if(!age||time-site.born<age||Math.max(site.received,site.shipped)<volume)return;
- site.tier++;site.demandClock=0;
- say(`${site.name} · ${tierNames[site.tier]}`);
+function announceUpgrades(){
+ let mask=wasm.changed_sites();
+ while(mask){
+  const i=31-Math.clz32(mask&-mask),s=sites[i];
+  say(s.name+' · '+tierNames[s.tier]);
+  mask&=mask-1;
+ }
 }
 function unloadTrain(train){
  const {a,b,amount,cargo}=train;
- b.incoming-=amount;
- if(recipes[b.type].out)b.processed+=amount;
- b.received+=amount;a.shipped+=amount;
- b.demand=Math.max(0,b.demand-amount);b.lastReceive=time;b.overload=Math.max(0,b.overload-amount*2);
+ const points=wasm.unload(a.index,b.index,amount,time,scenario==='legacy');
  if(recipes[b.type].out)totalOre+=amount;else totalGoods+=amount;
- const points=scenario!=='legacy'||!recipes[b.type].out?amount:0;
  delivered+=points;
  if(!free&&delivered>best){best=delivered;LVStorage.write('lv-logistics-best',best)}
  say(`${a.name} → ${b.name}: ${cargoNames[cargo]} ×${amount}${points?' · +'+points:''}`);
- upgradeIndustry(a);upgradeIndustry(b);
+ announceUpgrades();
  train.phase='unload';train.dwell=.9;
  for(const load of train.loads)load.setAttribute('opacity','.12');
  renderTrain(train);
@@ -443,41 +494,24 @@ function move(dt){
    continue;
   }
   if(t.phase==='unload'){t.dwell-=dt;if(t.dwell<=0)t.phase='return-wait';continue}
-  const limit=t.motion.length+t.span,remaining=Math.max(0,limit-t.distance);
-  const targetSpeed=Math.min(S*(expressAt(t)?3.8:2.35),Math.max(S*.55,remaining*3));
-  t.velocity=(t.velocity??S*.55)+(targetSpeed-(t.velocity??S*.55))*Math.min(1,dt*5);
-  t.distance=Math.min(limit,t.distance+Math.min(targetSpeed+S*.35,t.velocity)*dt);
-  if(t.distance>=limit-.001){
+  const arrived=wasm.freight_step(t.distance,t.velocity??22,t.motion.length+t.span,dt,expressAt(t));
+  t.distance=LV.out[0];t.velocity=LV.out[1];
+  if(arrived){
    releaseLeg(t);drawReserved();
    if(t.returning)retireTrain(t,index);else unloadTrain(t);
   }
  }
 }
 function tick(dt){
- time+=dt;
- if(event<LAST_EVENT&&time>=next)expand();
- for(const s of sites){
-  const r=recipes[s.type],age=time-s.born,scale=1+(s.tier-1)*.3;
-  upgradeIndustry(s);
-  if(r.in){
-   const period=Math.max(8.5,18-week*.75)/scale;
-   s.demandClock+=dt;
-   if(s.demandClock>=period){s.demandClock-=period;s.demand=Math.min(14+(s.tier-1)*4,s.demand+1)}
-   if(!free&&age>=45&&s.demand>=LIMIT+(s.tier-1)*2){
-    s.overload+=dt;if(s.overload>=OVERLOAD){finish(s);return}
-   }else s.overload=Math.max(0,s.overload-dt*2);
-  }
-  if(!r.in||r.out&&s.processed>0&&s.stock<capacity(s)){
-   s.production+=dt*scale;
-   if(s.production>=r.sec){
-    s.production-=r.sec;if(r.in)s.processed--;
-    s.stock=Math.min(capacity(s),s.stock+1);
-   }
-  }else s.production=0;
- }
- move(dt);dispatchTime+=dt;
- if(dispatchTime>=.4){dispatchTime=0;dispatch()}
- if(!free&&time>=nextWeek)offerUpgrade();
+ const events=wasm.tick(dt,event,next,free,nextWeek);
+ time=LV.out[0];
+ if(events&1)expand();
+ const lost=wasm.produce(dt,time,week,free);
+ announceUpgrades();
+ if(lost>=0){finish(sites[lost]);return}
+ move(dt);
+ if(events&2)dispatch();
+ if(events&4)offerUpgrade();
 }
 function available(tool){
  const unlock=LGScenarios.scenarios[scenario][tool+'At'];
@@ -494,18 +528,34 @@ function refreshResources(){
   button.title=locked?`${name} · откроется на этапе ${unlock}`:`${name} · ${shortcut}`;
  }
 }
-function showNotice(kind,title,desc,choices){setHover(null);notice=kind;running=false;end();$('lg-notice-kicker').textContent=kind==='upgrade'?'РАЗВИТИЕ РЕГИОНА':'ИТОГ ПАРТИИ';$('lg-notice-title').textContent=title;$('lg-notice-text').textContent=desc;const actions=$('lg-notice-actions');actions.replaceChildren();for(const c of choices){const b=document.createElement('button'),name=document.createElement('strong'),detail=document.createElement('span'),symbol=document.createElement('i'),copy=document.createElement('div');symbol.className='lg-upgrade-icon';symbol.textContent=kind==='end'?'↻':c.name.includes('Скорост')?'»':c.name.includes('состав')?'▣':'＋';name.textContent=c.name;detail.textContent=c.detail;copy.append(name,detail);b.append(symbol,copy);b.onclick=c.apply;actions.append(b)}$('lg-notice').hidden=false;refresh();if(!pane.hidden)$('lg-notice-title').focus()}
+function showNotice(kind,title,desc,choices){setHover(null);notice=kind;running=false;end();$('lg-notice-kicker').textContent=kind==='upgrade'?'РАЗВИТИЕ РЕГИОНА':'ИТОГ ПАРТИИ';$('lg-notice-title').textContent=title;$('lg-notice-text').textContent=desc;const actions=$('lg-notice-actions');actions.replaceChildren();for(const c of choices){const b=document.createElement('button'),name=document.createElement('strong'),detail=document.createElement('span'),symbol=document.createElement('i'),copy=document.createElement('div');symbol.className='lg-upgrade-icon';symbol.setAttribute('aria-hidden','true');
+ const icon=E('svg',{viewBox:'0 0 24 24'},symbol);
+ E('use',{href:'#ui-'+c.icon},icon);name.textContent=c.name;detail.textContent=c.detail;copy.append(name,detail);b.append(symbol,copy);b.onclick=c.apply;actions.append(b)}$('lg-notice').hidden=false;refresh();if(!pane.hidden)$('lg-notice-title').focus()}
 function closeNotice(){notice=null;$('lg-notice').hidden=true;refresh()}
-function offerUpgrade(){week++;nextWeek+=WEEK;railBudget+=WEEKLY_RAIL;showUpgrade();saveNow()}
-function showUpgrade(){const choices=[{name:'Развитие путей',detail:'+10 рельсов · +2 мостовых участка',apply:()=>{railBudget+=10;bridgeBudget+=2;resumeUpgrade()}},{name:'Подвижной состав',detail:fleet<12?'+1 поезд · +2 рельса · +1 мост':'+6 рельсов · +2 моста',apply:()=>{if(fleet<12){fleet++;railBudget+=2;bridgeBudget+=1}else{railBudget+=6;bridgeBudget+=2}resumeUpgrade()}},{name:'Скоростная магистраль',detail:'+6 скоростных участков · +3 рельса · +1 мост',apply:()=>{expressBudget+=6;railBudget+=3;bridgeBudget+=1;resumeUpgrade()}}];showNotice('upgrade',`Неделя ${week}`, 'Вы получили 10 рельсов. Выберите одно дополнительное улучшение сети.',choices)}
-function resumeUpgrade(){closeNotice();running=true;refresh();say('Ресурсы получены. Продолжайте развитие сети.');saveNow()}
+function grant(choice){
+ wasm.reward(choice,railBudget,bridgeBudget,expressBudget,fleet);
+ [railBudget,bridgeBudget,expressBudget,fleet]=LV.out;
+}
+function offerUpgrade(){week++;nextWeek+=WEEK;grant(0);showUpgrade();saveNow()}
+function showUpgrade(){
+ const choices=[
+  {icon:'single',name:'Развитие путей',detail:'+10 рельсов · +2 мостовых участка'},
+  {icon:'freight',name:'Подвижной состав',detail:fleet<12?'+1 поезд · +2 рельса · +1 мост':'+6 рельсов · +2 моста'},
+  {icon:'fast',name:'Скоростная магистраль',detail:'+6 скоростных участков · +3 рельса · +1 мост'}
+ ];
+ choices.forEach((choice,i)=>choice.apply=()=>{
+  grant(i+1);closeNotice();running=true;resetClock();refresh();
+  say('Ресурсы получены. Продолжайте развитие сети.');saveNow();
+ });
+ showNotice('upgrade',`Неделя ${week}`, 'Вы получили 10 рельсов. Выберите одно дополнительное улучшение сети.',choices);
+}
 function finish(s){failed=true;failedSite=s.k;showEnd(s);saveNow()}
 function showEnd(s){
  showNotice('end','Сеть перегружена',`${s.name} не справляется со спросом. Доставлено ${delivered} ед. · неделя ${week}.`,[
-  {name:'Новая партия',detail:'Новый случайный регион',apply:()=>{free=false;savePreferences();reset()}},
-  {name:'Продолжить свободно',detail:'Продолжить на той же карте',apply:()=>{
+  {icon:'new',name:'Новая партия',detail:'Новый случайный регион',apply:()=>{newGame(scenario,false)}},
+  {icon:'layout',name:'Продолжить свободно',detail:'Продолжить на той же карте',apply:()=>{
    free=true;failed=false;failedSite=null;for(const site of sites)site.overload=0;
-   closeNotice();running=true;refresh();savePreferences();saveNow();
+   closeNotice();running=true;resetClock();refresh();savePreferences();saveNow();
   }}
  ]);
 }
@@ -523,7 +573,7 @@ function buildEdge(a,b,kind='draw'){
  const e=edge(a,b),exists=edges.has(e);
  const same=kind==='draw'||kind==='express'&&express.has(e)||kind==='double'&&doubleTrack.has(e);
  if(exists&&(same||pendingErase.has(e))){
-  const changed=pendingErase.delete(e);if(changed)invalidateNetwork();return changed;
+  const changed=pendingErase.delete(e);if(changed)invalidateNetwork(e);return changed;
  }
  if(reservedNodes.has(a)||reservedNodes.has(b)){say('Участок занят составом. Дождитесь его освобождения.');return false}
  if(hex()&&!exists&&(!canExtend(a,b)||!canExtend(b,a))){rejectTurn(a,b);return false}
@@ -531,31 +581,44 @@ function buildEdge(a,b,kind='draw'){
   say('Зона здания. Подключите путь сбоку или снизу к круглому входу.');return false;
  }
  const wet=!exists&&bridge(A,B);
- const rails=(kind==='double'?2:1)-(exists?(doubleTrack.has(e)?2:1):0);
- if(!free){
-  if(railBudget<rails){say('Недостаточно рельсов для этого участка.');return false}
-  if(wet&&bridgeBudget<1){say('Мостовые участки закончились. Найдите обход или выберите улучшение.');return false}
-  if(kind==='express'&&expressBudget<1){say('Скоростные участки закончились. Выберите улучшение на следующей неделе.');return false}
-  railBudget-=rails;
-  if(wet)bridgeBudget--;
-  if(express.has(e))expressBudget++;
-  if(kind==='express')expressBudget--;
- }
- edges.add(e);
+ const old=!exists?0:doubleTrack.has(e)?3:express.has(e)?2:1;
+ if(!applyCost(old,kind==='double'?3:kind==='express'?2:1,wet))return false;
+ edges.add(e);railBitmap.changed(e);
  if(kind==='express')express.add(e);else express.delete(e);
  if(kind==='double')doubleTrack.add(e);else doubleTrack.delete(e);
- invalidateNetwork();
+ invalidateNetwork(e);
  return true;
 }
 
-function frame(ts){if(!world)return;const dt=last?Math.max(0,Math.min(.15,(ts-last)/1000)):0;last=ts;if(running&&!notice&&!failed){let remaining=dt*speedFactor;while(remaining>1e-6){const step=Math.min(1/30,remaining);tick(step);remaining-=step;if(notice||failed)break}for(const t of trains)renderTrain(t);if(running&&dt>0)queueSave()}const f=reduced?1:1-Math.exp(-dt*8);let changed=false;for(let i=0;i<4;i++){if(Math.abs(camera[i]-target[i])>.02){camera[i]+=(target[i]-camera[i])*f;changed=true}else if(camera[i]!==target[i]){camera[i]=target[i];changed=true}}if(changed)window.LVMapZoom.base(map,camera);uiTime+=dt;if(uiTime>.2){uiTime=0;if(running||changed)refresh()}}
+function resetClock(){wasm.reset_clock(2);RL.wake()}
+function frame(ts){
+ if(!world||generating)return false;
+ const active=running&&!notice&&!failed;
+ const flags=wasm.frame(2,ts,active,speedFactor,0);
+ const frameData=LV.out,dt=frameData[0],steps=frameData[1],step=frameData[2],ease=reduced?1:frameData[3];
+ if(active){
+  for(let i=0;i<steps&&!notice&&!failed;i++)tick(step);
+  for(const t of trains)renderTrain(t);
+  if(running&&dt>0)queueSave();
+ }
+ let changed=false;
+ for(let i=0;i<4;i++){
+  if(camera[i]===target[i])continue;
+  if(Math.abs(camera[i]-target[i])>.02)camera[i]+=(target[i]-camera[i])*ease;
+  else camera[i]=target[i];
+  changed=true;
+ }
+ if(changed)LVMapZoom.base(map,camera);
+ if(flags&2)refresh();
+ return running||changed;
+}
 function cell(ev){const m=map.getScreenCTM();if(!m)return null;const p=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(m.inverse()),[x,y]=LGLattice.nearest(p.x/S,p.y/S,hex());return valid(x,y)?[x,y]:null}
-function eraseAt(p){const k=key(...p);let blocked=false,changed=false;for(const e of [...edges])if(e.split('|').includes(k)){if(reservations.has(e)||e.split('|').some(k=>reservedNodes.has(k))){if(!pendingErase.has(e)){pendingErase.add(e);invalidateNetwork();changed=true}blocked=true;continue}changed=removeEdge(e)||changed}if(blocked)say('Демонтаж запланирован. Поезд освободит путь, затем ресурсы вернутся.');return changed}
+function eraseAt(p){const k=key(...p);let blocked=false,changed=false;for(const neighbor of neighbors(...p)){const e=edge(k,key(...neighbor));if(!edges.has(e))continue;if(reservations.has(e)||e.split('|').some(k=>reservedNodes.has(k))){if(!pendingErase.has(e)){pendingErase.add(e);invalidateNetwork(e);changed=true}blocked=true;continue}changed=removeEdge(e)||changed}if(blocked)say('Демонтаж запланирован. Поезд освободит путь, затем ресурсы вернутся.');return changed}
 function upgradeEdge(a,b){return edges.has(edge(a,b))&&buildEdge(a,b,'express')}
-let editFrame=0;
+let editFrame=0,edited=false;
 function flushEdit(){if(editFrame){cancelAnimationFrame(editFrame);editFrame=0;drawRails()}}
 function scheduleEdit(){
- queueSave();
+ edited=true;queueSave();
  if(!editFrame)editFrame=requestAnimationFrame(()=>{editFrame=0;drawRails()});
 }
 let strokeFrom=null,turnFeedback;
@@ -594,7 +657,7 @@ function end(){
  clearTimeout(touchHold);touchHold=undefined;
  queuedTouchErase=null;
  strokeFrom=null;
- flushEdit();const pointer=activePointer;activePointer=null;drag=null;lastCell=null;
+ flushEdit();if(edited){edited=false;flushSave()}const pointer=activePointer;activePointer=null;drag=null;lastCell=null;
  if(pointer!==null&&map.hasPointerCapture(pointer))map.releasePointerCapture(pointer);
  map.classList.remove('lg-building');$('lg-hover').setAttribute('visibility','hidden');
 }
@@ -614,8 +677,8 @@ map.addEventListener('pointerdown',ev=>{
 map.addEventListener('pointermove',ev=>{
  if(notice||failed){$('lg-hover').setAttribute('visibility','hidden');return}
  const p=cell(ev);
- $('lg-hover').setAttribute('visibility',p?'visible':'hidden');
- if(p)$('lg-hover').setAttribute('transform',`translate(${railPoint(key(...p)).join(' ')})`);
+ setAttr($('lg-hover'),'visibility',p?'visible':'hidden');
+ if(p)setAttr($('lg-hover'),'transform',`translate(${railPoint(key(...p)).join(' ')})`);
  if(!drag||ev.pointerId!==activePointer)return;
  if(!p||p[0]!==lastCell?.[0]||p[1]!==lastCell?.[1]){
   clearTimeout(touchHold);touchHold=undefined;
@@ -633,8 +696,8 @@ map.addEventListener('pointerleave',()=>{$('lg-hover').setAttribute('visibility'
 map.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('blur',end);
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){end();last=0;terrainBitmap.suspend();railBitmap.suspend()}
- else if(!pane.hidden&&world){terrainBitmap.resume();railBitmap.resume()}
+ if(document.hidden){end();resetClock();}
+ else if(!pane.hidden&&world)resumeMap();
 });
 let saveTimer, savedAt=0;
 function queueSave(){saveTimer??=setTimeout(saveNow,2000)}
@@ -649,7 +712,7 @@ function saveNow(){
  }));
 }
 function flushSave(){if(saveTimer!==undefined)saveNow()}
-function restore(data){
+function restore(data,prepared){
  ({savedAt,level,event,time,next,week,nextWeek,fleet,free,railBudget,bridgeBudget,expressBudget,
    delivered,totalOre,totalGoods,failedSite}=data);
  running=false;
@@ -661,14 +724,17 @@ function restore(data){
  }
  mapPlacementSalt=placementSalt=data.placementSalt;
  scenario=data.scenario??'legacy';destinations=LGScenarios.industry(data.seed,scenario==='legacy');
- world=LGWorld.create(data.seed,scenario);
+ world=LGWorld.create(data.seed,scenario,prepared);
  world.random.restore(data.randomState);
  bridgeCache.clear();
  edges=new Set(data.edges);
  for(const e of data.express)express.add(e);
  for(const e of data.doubleTrack)doubleTrack.add(e);
  for(const e of data.pendingErase)pendingErase.add(e);
- for(const site of data.sites)Object.assign(addSite(site.type,site.x,site.y),site);
+ for(const site of data.sites){
+  const restored=addSite(site.type,site.x,site.y);
+  for(const field of LV.siteFields)if(site[field]!==undefined)restored[field]=site[field];
+ }
  invalidateNetwork();
  const sitesByKey=new Map(sites.map(s=>[s.k,s]));
  let returned=false;
@@ -693,7 +759,8 @@ function restore(data){
  if(data.notice==='upgrade')showUpgrade();
  else if(failed)showEnd(sitesByKey.get(failedSite));
  else refresh();
- if(returned)saveNow();
+ // Reconcile a newer local backup after an interrupted IndexedDB write.
+ saveNow();
 }
 
 const guide=$('lg-guide');
@@ -706,35 +773,65 @@ $('lg-guide-close').onclick=() => guide.close();
 $('lg-guide-done').onclick=() => guide.close();
 guide.addEventListener('close',()=>{
  if(guideResume&&!notice&&!failed)running=true;
- guideResume=false;last=0;refresh();$('lg-menu').querySelector('summary').focus();
+ guideResume=false;resetClock();refresh();$('lg-menu').querySelector('summary').focus();
 });
 const modes=$('lg-modes');
-let resumeModes=false,newRound=false;
+let resumeModes=false;
 function openModes(){
  resumeModes=running;
- newRound=false;
+
  running=false;end();flushSave();
  $('lg-free').checked=free;
  $('lg-modes-cancel').hidden=!world;
  modes.showModal();
 }
 $('lg-modes-cancel').onclick=()=>modes.close();
-modes.addEventListener('cancel',event=>{if(!world)event.preventDefault()});
+modes.addEventListener('cancel',event=>{if(!world||generating)event.preventDefault()});
 modes.addEventListener('close',()=>{
- if(world&&resumeModes&&!notice&&!failed){running=true;last=0;refresh()}
+ if(world&&resumeModes&&!notice&&!failed){running=true;resetClock();refresh()}
  if(world&&!pane.hidden){
-  if(newRound)$('lg-play').focus();else $('lg-menu').querySelector('summary').focus();
+  $('lg-play').focus();
  }
 });
-for(const button of modes.querySelectorAll('[data-lg-scenario]')){
- button.addEventListener('click',()=>{
-  scenario=button.dataset.lgScenario;free=$('lg-free').checked;resumeModes=false;newRound=true;
-  reset();savePreferences();$('lg-stage').inert=false;modes.close();
+let generating=false;
+async function prepareRegion(seed,mode,apply){
+ generating=true;
+ const stage=$('lg-stage'),title=$('lg-modes-title');
+ stage.inert=true;
+ const preparing=$('lg-preparing');
+ if(modes.open){
+  title.textContent='Создаём регион…';
+  modes.setAttribute('aria-busy','true');
+  for(const el of modes.querySelectorAll('button,input'))el.disabled=true;
+ }else preparing.hidden=false;
+ try{
+  const prepared=await LGPrepare(seed,mode);
+  apply(prepared);
+  await railBitmap.ready();
+  if(modes.open)modes.close();
+ }finally{
+  generating=false;preparing.hidden=true;
+  modes.removeAttribute('aria-busy');
+  title.textContent='Выберите сценарий';
+  for(const el of modes.querySelectorAll('button,input'))el.disabled=false;
+  stage.inert=!world;resetClock();
+ }
+}
+function newGame(mode,sandbox){
+ if(generating)return;
+ resumeModes=false;
+ const seed=Math.floor(Math.random()*2147483647);
+ return prepareRegion(seed,mode,prepared=>{
+  scenario=mode;free=sandbox;
+  reset(seed,0,prepared);savePreferences();
  });
+}
+for(const button of modes.querySelectorAll('[data-lg-scenario]')){
+ button.addEventListener('click',()=>newGame(button.dataset.lgScenario,$('lg-free').checked));
 }
 function setTool(value){if(available(value)){tool=value;LGHud.tool(value)}}
 LGHud.bind({
- toggle(){if(!world||notice||failed)return;running=!running;last=0;refresh();if(!running)flushSave()},
+ toggle(){if(!world||notice||failed)return;running=!running;resetClock();refresh();if(!running)flushSave()},
  openModes, setTool, openGuide,
  setSpeed(value){speedFactor=value;LGHud.speed(value);savePreferences();queueSave()}
 });
@@ -746,20 +843,31 @@ tabs[2].addEventListener('click',()=>{
  document.documentElement.classList.add('lg-mode');
  for(const tab of tabs){tab.classList.toggle('on',tab===tabs[2]);tab.setAttribute('aria-selected',String(tab===tabs[2]))}
  if(!world){
-  loading??=LVStorage.loadGame(data=>LGSnapshot.valid(data,recipes)).then(data=>{
-   if(data){restore(data);$('lg-stage').inert=false}
+  loading??=LVStorage.loadGame(data=>LGSnapshot.valid(data,recipes)).then(async data=>{
+   if(data)await prepareRegion(data.seed,data.scenario??'legacy',prepared=>restore(data,prepared));
    else if(!pane.hidden)openModes();
    if(notice&&!pane.hidden)$('lg-notice-title').focus();
   });
- }else{terrainBitmap.resume();railBitmap.resume();refresh()}
+ }else{resumeMap();refresh()}
 });
 for(const tab of tabs.slice(0,2))tab.addEventListener('click',()=>{
  end();flushSave();setHover(null);pane.hidden=true;tabs[2].classList.remove('on');
  tabs[2].setAttribute('aria-selected','false');document.documentElement.classList.remove('lg-mode');
- terrainBitmap.suspend();railBitmap.suspend();last=0;
+ resetClock();
 });
 window.addEventListener('pagehide',flushSave);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
-new MutationObserver(()=>{if(target){terrainBitmap.invalidate(terrainBounds);railBitmap.invalidate(target)}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-setTool('draw');$('lg-hover').setAttribute('visibility','hidden');RL.frameLoop(pane,frame,()=>{last=0});
+let paletteChanged=false;
+function resumeMap(){
+ if(pane.hidden||document.hidden||!target)return;
+ if(paletteChanged){
+  paletteChanged=false;
+  terrainBitmap.invalidate(terrainBounds);
+  railBitmap.theme();drawRails(true);
+ }else terrainBitmap.resume();
+}
+new MutationObserver(()=>{
+ if(target){paletteChanged=true;resumeMap()}
+}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+setTool('draw');$('lg-hover').setAttribute('visibility','hidden');RL.frameLoop(pane,frame,resetClock);
 })();

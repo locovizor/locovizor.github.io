@@ -26,9 +26,26 @@ const RL = window.RL;
   function schedule(){if(!raf&&!document.hidden)raf=requestAnimationFrame(step);}
   function step(ts){raf=0;const next=engines.find(e=>!e.panel.hidden)||null;
     if(next!==active){if(active)active.reset();active=next;if(active)active.reset();}
-    if(active)active.frame(ts);schedule();
+    if(active&&active.frame(ts))schedule();
   }
-  function frameLoop(panel,frame,reset){engines.push({panel,frame,reset});schedule();}
+  const observePanels=new MutationObserver(schedule);
+  function frameLoop(panel,frame,reset){
+    engines.push({panel,frame,reset});
+    observePanels.observe(panel,{attributes:true,attributeFilter:['hidden']});
+    schedule();
+  }
+  observePanels.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  window.addEventListener('pageshow',schedule);
+  window.addEventListener('resize',schedule,{passive:true});
+  // Static and paused panels release the animation clock until a user event or state change.
+  function standFrame(mode,ts,enabled,running,update,draw,ui){
+    const mask=LV.wasm.frame(mode,ts,running,1,document.documentElement.dataset.theme==='light'?1:2);
+    const plan=LV.out,dt=plan[0],count=plan[1],step=plan[2];
+    for(let i=0;i<count;i++)update(step);
+    if(enabled&&(mask&1))draw(dt);
+    if(mask&2)ui();
+    return enabled&&(mask&4);
+  }
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;if(active)active.reset();active=null;}else schedule();});
   function trainControl(tr, onLength, onSpeed) {
     const row = document.createElement('li');
@@ -100,7 +117,7 @@ const RL = window.RL;
     function setPaused(value, ready = false) {
       if (ready) started = false;
       if (!value) started = true;
-      paused = value;
+      paused = value; schedule();
       const label = paused ? (started ? 'Продолжить' : 'Запуск') : 'Пауза';
       if(!pauseButton.classList.contains('icon-only'))pauseButton.textContent=label;
       pauseButton.setAttribute('aria-label',label);pauseButton.title=label;pauseButton.classList.toggle('is-paused',paused);
@@ -265,14 +282,8 @@ const RL = window.RL;
     function record(tr){if(!tr._route)reset(tr);else {tr._route.push(tr.trail[tr.trail.length-1]);if(tr._route.length>MAX)tr._route.shift();}}
     function mix(p,q,f){return {x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f,a:p.a+((q.a-p.a+540)%360-180)*f};}
     function at(path,i){i=Math.max(0,Math.min(path.length-1,i));const k=Math.floor(i);return mix(path[k],path[Math.min(k+1,path.length-1)],i-k);}
-    function cars(tr,path,i){return Array.from({length:tr.len},(_,k)=>{const p=at(path,i-k*GAP),r=p.a*Math.PI/180;return {...p,c:Math.cos(r),s:Math.sin(r)};});}
-    function hit(a,b,pad){const x=b.x-a.x,y=b.y-a.y;if(x*x+y*y>(22+pad*2)**2)return false;
-      for(const [u,v] of [[a.c,a.s],[-a.s,a.c],[b.c,b.s],[-b.s,b.c]]){
-        const ra=9*Math.abs(u*a.c+v*a.s)+4.5*Math.abs(-u*a.s+v*a.c);
-        const rb=9*Math.abs(u*b.c+v*b.s)+4.5*Math.abs(-u*b.s+v*b.c);
-        if(Math.abs(x*u+y*v)>=ra+rb+pad)return false;
-      }return true;
-    }
+    function cars(tr,path,i){return Array.from({length:tr.len},(_,k)=>at(path,i-k*GAP))}
+    function hit(a,b,pad){return LV.wasm.overlap(b.x-a.x,b.y-a.y,a.a,b.a,pad)>0}
     const contact=(a,b,pad=0)=>a.some(p=>b.some(q=>hit(p,q,pad)));
     function snapshot(tr){if(!tr._route)reset(tr);const path=tr._route.concat([next(tr)]),start=path.length-2+Math.max(0,Math.min(1,tr.acc/STEP));return {tr,path,start,base:path.length-2};}
     function setPose(m,i){const k=Math.floor(i+1e-8),tr=m.tr;tr.trail=m.path.slice(Math.max(0,k-trailSize(tr)+1),k+1);while(tr.trail.length<trailSize(tr))tr.trail.unshift(tr.trail[0]);restore(tr,m.path[k]);tr.acc=Math.max(0,(i-k)*STEP);tr._recoverNext=m.path[k+1]||m.path[k];}
@@ -314,6 +325,6 @@ const RL = window.RL;
     }
     return {reset,record,tick,check,cancel,get running(){return !!active;}};
   }
-  Object.assign(RL,{NS,$,el$,svgEl,mmss,clamp,frameLoop,reducedMotion,trainControl,transportControls,stopTrains,paintCvCar,drawCameraBox,layoutCameraLabels,resetCameraBoxes,dispatcherControl,collisionRecovery,obstacleLayer,obstacleStatus});
+  Object.assign(RL,{NS,$,el$,svgEl,mmss,clamp,frameLoop,standFrame,wake:schedule,reducedMotion,trainControl,transportControls,stopTrains,paintCvCar,drawCameraBox,layoutCameraLabels,resetCameraBoxes,dispatcherControl,collisionRecovery,obstacleLayer,obstacleStatus});
 })();
 

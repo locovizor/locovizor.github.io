@@ -1,4 +1,4 @@
-(() => {
+(function installScenarios(){
   'use strict';
   const scenarios = {
     plain: {name: 'Равнина', bridges: 0, expressAt: 2, doubleAt: 4},
@@ -47,5 +47,5 @@
     };
   }
 
-  window.LGScenarios = {scenarios, water, industry};
+  window.LGScenarios = {install:installScenarios,scenarios, water, industry};
 })();

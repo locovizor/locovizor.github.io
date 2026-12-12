@@ -19,9 +19,8 @@ def serve(route):
 
 
 def open_logistics(page):
-    intro = page.locator('#stand-intro')
-    if intro.is_visible():
-        intro.click(force=True)
+    page.wait_for_function("window.LVCore && window.LGSnapshot")
+    page.evaluate("document.getElementById('stand-intro')?.click()")
     page.locator('#tab-logistics').click()
     page.wait_for_function("document.querySelector('#lg-modes').open || !document.querySelector('#lg-stage').inert")
     if page.locator('#lg-modes').is_visible():
@@ -30,7 +29,7 @@ def open_logistics(page):
 
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=environ.get('CHROMIUM_PATH', '/usr/bin/chromium'))
+    browser = playwright.chromium.launch(executable_path=environ.get('CHROMIUM_PATH'))
     page = browser.new_page(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))

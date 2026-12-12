@@ -7,10 +7,17 @@
   let mouseDrag, touchGesture;
   const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
+  // Read layout on resize only. During expansion the SVG viewBox changes every
+  // frame, while the actual screen dimensions stay constant.
+  let pixelWidth=0,pixelHeight=0;
+  function size(){
+    pixelWidth=map.clientWidth;
+    pixelHeight=map.clientHeight;
+  }
   function fit(box) {
-    if (!map.clientWidth || !map.clientHeight) return 1;
-    const widthScale = map.clientWidth / box[2];
-    const heightScale = map.clientHeight / box[3];
+    if (!pixelWidth || !pixelHeight) return 1;
+    const widthScale = pixelWidth / box[2];
+    const heightScale = pixelHeight / box[3];
     return Math.min(widthScale, heightScale);
   }
 
@@ -19,15 +26,13 @@
   }
 
   function apply() {
-    if (!map.clientWidth || !map.clientHeight) return;
+    if (!pixelWidth || !pixelHeight) return;
     const [x, y, width, height] = base;
     zoom = clamp(zoom, 1, maxZoom());
-    const pixelsPerUnit = fit(base) * zoom;
-    const halfWidth = map.clientWidth / pixelsPerUnit / 2;
-    const halfHeight = map.clientHeight / pixelsPerUnit / 2;
-    centerX = halfWidth * 2 >= width ? x + width / 2 : clamp(centerX, x + halfWidth, x + width - halfWidth);
-    centerY = halfHeight * 2 >= height ? y + height / 2 : clamp(centerY, y + halfHeight, y + height - halfHeight);
-    const view=[centerX-halfWidth,centerY-halfHeight,halfWidth*2,halfHeight*2];
+    LV.wasm.viewport(x,y,width,height,centerX,centerY,pixelWidth,pixelHeight,zoom);
+    const values=LV.out;
+    centerX=values[0];centerY=values[1];
+    const view=values.subarray(2,6);
     map.setAttribute('viewBox',view.join(' '));
     for(const [i,name] of ['x','y','width','height'].entries())document.getElementById('lg-land').setAttribute(name,view[i]);
   }
@@ -96,7 +101,7 @@
   for (const name of ['touchend', 'touchcancel']) {
     map.addEventListener(name, () => { touchGesture = null; });
   }
-  new ResizeObserver(apply).observe(map);
+  new ResizeObserver(()=>{size();apply()}).observe(map);
 
   window.LVMapZoom = {
     base(_map, box) {
@@ -110,6 +115,7 @@
       apply();
     },
     reset(_map, box) {
+      size();
       base = reference = box;
       zoom = 1;
       centerX = base[0] + base[2] / 2;

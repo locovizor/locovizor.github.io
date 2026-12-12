@@ -1,4 +1,4 @@
-global.window=global;require('../js/logistics/nature.js');require('../js/logistics/rail.js');const assert=require('node:assert/strict');const N=LGNature;const dry=()=>100,wet=()=>-1;
+global.window=global;require('../assets/local.js');require('../js/engine.js');require('../js/logistics/nature.js');require('../js/logistics/rail.js');const assert=require('node:assert/strict');const N=LGNature;const dry=()=>100,wet=()=>-1;
 const tree=N.pieces({x:0,y:0,r:1,kind:'pine'})[0];const hit=(p,d,w=dry)=>N.blocked(p,N.index(d),w);
 assert(hit(tree,'M-40 0L40 0'));assert(!hit(tree,'M-40 19L40 19'));assert(hit(tree,'M-40 19L40 19',wet));assert(!hit(tree,'M-40 23L40 23',wet));
 assert(!hit(tree,'M-40 19L40 19',(x,y)=>y<.1?-1:100));

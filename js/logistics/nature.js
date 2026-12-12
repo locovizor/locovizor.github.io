@@ -1,5 +1,5 @@
 /* Geometry shared by nature rendering and clearance. Units: SVG pixels. */
-(function(){'use strict';
+(function installNature(){'use strict';
 const S=40, CELL=40, cache=new WeakMap();
 const segDist=(p,a,b)=>{const x=b[0]-a[0],y=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y||1)));return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y)};
 const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
@@ -32,7 +32,7 @@ function index(d,wide=''){
  const buckets=new Map();
  for(const [path,dry,wet] of [[d,8.08,11.08],[wide,12.08,14.08]]){
   for(const [a,b] of railSegments(path)){
-   const box=bounds([a,b],wet),item={a,b,box,dry,wet};
+   const box=[Math.min(a[0],b[0])-wet,Math.min(a[1],b[1])-wet,Math.max(a[0],b[0])+wet,Math.max(a[1],b[1])+wet],item={a,b,box,dry,wet};
    for(let y=Math.floor(box[1]/CELL);y<=Math.floor(box[3]/CELL);y++)for(let x=Math.floor(box[0]/CELL);x<=Math.floor(box[2]/CELL);x++){
     const k=x+','+y;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(item);
    }
@@ -44,17 +44,22 @@ function hits(p,a,b,width){const r=width+p.stroke/2;if(!overlap(p.box,bounds([a,
 // Bridge shoulders are clipped by the same water mask used for rendering.
 // Sample only the small additional 3 px band when ordinary ballast does not intersect.
 function bridgeContact(p,e,waterDistance){
+ // Signed distance to water cannot change faster than distance travelled.
+ // Reject a dry box before sampling its perimeter or the bridge shoulder.
+ const [x0,y0,x1,y1]=p.box;
+ const d=waterDistance((x0+x1)/(2*S),(y0+y1)/(2*S));
+ if(d>.175+Math.hypot(x1-x0,y1-y0)/(2*S))return false;
  const pad=p.stroke/2, left=Math.max(p.box[0],e.box[0]),right=Math.min(p.box[2],e.box[2]),top=Math.max(p.box[1],e.box[1]),bottom=Math.min(p.box[3],e.box[3]);
  const check=q=>{if(segDist(q,e.a,e.b)>e.wet-.04||waterDistance(q[0]/S,q[1]/S)>.175)return false;if(p.closed&&inside(q,p.pts))return true;for(let i=1;i<p.pts.length;i++)if(segDist(q,p.pts[i-1],p.pts[i])<=pad+.035)return true;return p.closed&&segDist(q,p.pts.at(-1),p.pts[0])<=.035};
  // Explicit perimeter samples include thin strokes and tiny fragments.
  for(let i=0;i<p.pts.length-(p.closed?0:1);i++){const a=p.pts[i],b=p.pts[(i+1)%p.pts.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.45));for(let j=0;j<=n;j++){const t=j/n,q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(check(q))return true;}}
  for(let y=top;y<=bottom+.001;y+=.65)for(let x=left;x<=right+.001;x+=.65)if(check([x,y]))return true;return false;
 }
-function blocked(p,buckets,waterDistance){const seen=new Set();
- for(let y=Math.floor(p.box[1]/CELL);y<=Math.floor(p.box[3]/CELL);y++)for(let x=Math.floor(p.box[0]/CELL);x<=Math.floor(p.box[2]/CELL);x++)for(const e of buckets.get(x+','+y)||[]){if(seen.has(e))continue;seen.add(e);if(hits(p,e.a,e.b,e.dry))return true;if(hits(p,e.a,e.b,e.wet)&&bridgeContact(p,e,waterDistance))return true}return false}
+function blocked(p,buckets,waterDistance){if(!buckets.size)return false;let seen;
+ for(let y=Math.floor(p.box[1]/CELL);y<=Math.floor(p.box[3]/CELL);y++)for(let x=Math.floor(p.box[0]/CELL);x<=Math.floor(p.box[2]/CELL);x++)for(const e of buckets.get(x+','+y)||[]){if(!overlap(p.box,e.box))continue;seen??=new Set();if(seen.has(e))continue;seen.add(e);if(hits(p,e.a,e.b,e.dry))return true;if(hits(p,e.a,e.b,e.wet)&&bridgeContact(p,e,waterDistance))return true}return false}
 // Building art is translated by -9px. Separate the yard, access apron, and status strip.
 function siteHit(p,s){const X=(s.mapX??s.x)*S,Y=s.y*S,rects=[[-33,-66,33,-13],[-18,-15,18,-2],[-7,-7,7,7],[-27,6,27, s.type==='factory'||s.type==='mill'||s.type==='food'?23:15]];
  for(const [l,t,r,b] of rects){const rect=[X+l,Y+t,X+r,Y+b];if(!overlap(rect,p.box))continue;const a=[rect[0],rect[1]],b0=[rect[2],rect[1]],c=[rect[2],rect[3]],d=[rect[0],rect[3]];if(p.pts.some(v=>v[0]>=rect[0]&&v[0]<=rect[2]&&v[1]>=rect[1]&&v[1]<=rect[3])||[[a,b0],[b0,c],[c,d],[d,a]].some(([u,v])=>hits(p,u,v,0)))return true;
  }return false}
 
-window.LGNature={pieces,index,blocked,siteHit,railSegments,hits};})();
+window.LGNature={adopt:(o,p)=>cache.set(o,p),install:installNature,pieces,index,blocked,siteHit,railSegments,hits};})();

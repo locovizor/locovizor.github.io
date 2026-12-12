@@ -21,11 +21,10 @@
   };
   const MX=[25,50,25,0],MY=[0,25,50,25];
   const NAMES=['С','В','Ю','З','СВ','ЮЗ'];
-  const QL=25*Math.PI/2;
+  const {wasm}=LV;
   const LOOK=120,STEP=2,GAP=10,TRAILN=MAX_CARS*GAP+16;
   const tailLen=tr=>(tr.len-1)*GAP+12;
-  const effAcc=tr=>68/(1+(tr.len-1)*0.11);
-  const effDec=tr=>190/(1+(tr.len-1)*0.08);
+  const effDec=tr=>wasm.brake(tr.len);
 
   const DEFS=[
     {id:'А',name:'Поезд А',auto:false,vmax:120,color:'var(--train-a)'},
@@ -160,26 +159,22 @@
   }
 
   /* routing */
-  function route(cell,f){
-    if(!cell.op[f])return -2;
-    const options=cell.switchable?[cell.pairs[cell.st]]:cell.pairs;
-    const pair=options.find(link=>link.includes(f));
-    if(pair)return pair[0]===f?pair[1]:pair[0];
-    return cell.switchable&&cell.pairs.some(link=>link.includes(f))?-2:-1;
+  const route=(cell,f)=>wasm.grid_exit(cell.k,f);
+  const plen=wasm.grid_length;
+  const pairId=pair=>pair?pair[0]*8+pair[1]:-1;
+  function bindCell(ce){
+    const ports=ce.op.reduce((mask,open,d)=>open?mask|(1<<d):mask,0);
+    const used=ce.pairs.reduce((mask,[a,b])=>mask|(1<<a)|(1<<b),0);
+    const sync=()=>wasm.grid_cell(ce.k,ports,used,pairId(ce.pairs[ce.st]),ce.switchable?-1:pairId(ce.pairs[1]));
+    if(ce.switchable){
+      let active=ce.st;
+      Object.defineProperty(ce,'st',{get(){return active},set(v){if(v!==active){active=v;sync()}}});
+    }
+    sync();
   }
-  function plen(f,t){if(hex)return hexGrid.curve(f,t).length;return f<0||t<0?25:(t===opposite(f)?CS:QL)}
   function lpt(f,t,u){
-    if(hex)return hexGrid.sample(f,t,u);
-    let k,dx,dy;
-    if(f<0){k=Math.min(1,u/25);return{x:25+(MX[t]-25)*k,y:25+(MY[t]-25)*k,a:Math.atan2(MY[t]-25,MX[t]-25)*180/Math.PI}}
-    if(t<0){k=Math.min(1,u/25);return{x:MX[f]+(25-MX[f])*k,y:MY[f]+(25-MY[f])*k,a:Math.atan2(25-MY[f],25-MX[f])*180/Math.PI}}
-    if(t===opposite(f)){k=Math.min(1,u/CS);dx=MX[t]-MX[f];dy=MY[t]-MY[f];return{x:MX[f]+dx*k,y:MY[f]+dy*k,a:Math.atan2(dy,dx)*180/Math.PI}}
-    const cx=(f===1||t===1)?CS:0,cy=(f===2||t===2)?CS:0;
-    const a0=Math.atan2(MY[f]-cy,MX[f]-cx),a1=Math.atan2(MY[t]-cy,MX[t]-cx);let d=a1-a0;
-    while(d>Math.PI)d-=2*Math.PI;
-    while(d<=-Math.PI)d+=2*Math.PI;
-    const ang=a0+d*Math.min(1,u/QL),sg=d>0?1:-1;
-    return{x:cx+25*Math.cos(ang),y:cy+25*Math.sin(ang),a:(ang+sg*Math.PI/2)*180/Math.PI};
+    wasm.grid_pose(f,t,u);
+    const p=LV.out;return {x:p[0],y:p[1],a:p[2]};
   }
   function gsample(st){
     const q=trackPoint(st.r,st.c,st.f,st.t,st.u);
@@ -192,7 +187,15 @@
     const mix=clamp(d/plen(from,to),0,1);
     return {x:x+q.x-25,y:y+q.y-25,a:q.a,nx:-Math.sin(angle),ny:Math.cos(angle),offset:start+(end-start)*mix};
   }
+  // The sampled geometry only depends on the ports, grid and two lane widths.
+  // Keep the last version per cell/port pair instead of retessellating the layout.
+  const sections=new Map();
   function trackDetails(r,c,from,to){
+    const isWide=d=>doubleEdges.has(edgeId(r,c,r+DY[d],c+DX[d]));
+    const id=((r*COLS+c)*8+from)*8+to+1;
+    const lanes=Number(isWide(from))+(to>=0&&isWide(to)?2:0);
+    const cached=sections.get(id);
+    if(cached&&cached.lanes===lanes)return cached;
     const length=plen(from,to),count=Math.max(1,Math.round(length/6));
     const start=trackPoint(r,c,from,to,0),end=trackPoint(r,c,from,to,length);
     const double=start.offset>0||end.offset>0;
@@ -213,7 +216,9 @@
         rails+=(i===0?'M':'L')+xy(p,side*p.offset+rail);
       }
     }
-    return {ties,rails,double};
+    const section={ties,rails,double,lanes};
+    sections.set(id,section);
+    return section;
   }
   function segD(r,c,f,t){
     const [x,y]=center(r,c),ox=x-25,oy=y-25;
@@ -287,7 +292,7 @@
   /* ---- state ---- */
   let trains=[],mode='build',tool='draw',drawing=false,lastC=null,initLen=3,requestedCount=3,cvOn=false;
   let obstacleB=null;
-  let simT=0,uiT=1,stuckT=0,dlShown=false;
+  let simT=0,stuckT=0,dlShown=false;
   const logs=[];
   const initLenEl=el$('c-init-len');
   const cLog=el$('c-log'),cAlert=el$('c-alert'),cStatus=el$('c-status'),liveBuild=el$('live-build');
@@ -337,7 +342,7 @@
 
   /* ---- rebuild grid ---- */
   function rebuild(){
-    cells=[];swList=[];
+    cells=[];swList=[];wasm.grid_init(COLS,ROWS,hex);
     for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
       const k=r*COLS+c;
       const op=[...dirs()].map(s=>has(r,c,s)),open=[...dirs()].filter(s=>op[s]),deg=open.length;
@@ -346,14 +351,15 @@
       if(switchable){
         ce.st=(swSt[k]||0)%pairs.length;ce.num=swList.length+1;swList.push(ce);
       }
-      cells[k]=ce;
+      cells[k]=ce;bindCell(ce);
     }
     drawTrack();
   }
   function swText(ce){const pr=ce.pairs[ce.st];return NAMES[pr[0]]+'–'+NAMES[pr[1]]}
   function drawTrack(){
     let dAll='',dBuf='',ties='',single='',parallel='',wide='';
-    gBlk.textContent='';blkEls=[];total=0;
+    const previous=new Map(blkEls.map(b=>[b.k,b]));
+    blkEls=[];total=0;
     for(let i=0;i<cells.length;i++){
       const ce=cells[i];if(ce.deg<1)continue;
       total++;
@@ -373,9 +379,12 @@
         const scale=8/Math.hypot(dx,dy),x=dy*scale,y=-dx*scale;
         dBuf+=`M${cx-x} ${cy-y}L${cx+x} ${cy+y}`;
       }
-      blkEls.push({k:ce.k,el:svgEl('path',{d:dd,'class':'blk'},gBlk)});
+      const old=previous.get(ce.k);
+      if(old){previous.delete(ce.k);attr(old.el,'d',dd);blkEls.push(old)}
+      else blkEls.push({k:ce.k,el:svgEl('path',{d:dd,'class':'blk'},gBlk)});
     }
-    bedP.setAttribute('d',dAll);doubleBed.setAttribute('d',wide);tieP.setAttribute('d',ties);clP.setAttribute('d',single);doubleP.setAttribute('d',parallel);bufP.setAttribute('d',dBuf);
+    for(const obsolete of previous.values())obsolete.el.remove();
+    attr(bedP,'d',dAll);attr(doubleBed,'d',wide);attr(tieP,'d',ties);attr(clP,'d',single);attr(doubleP,'d',parallel);attr(bufP,'d',dBuf);
     gSw.textContent='';
     const list=el$('c-swl');list.textContent='';
     swList.forEach(ce=>{
@@ -426,68 +435,22 @@
   }
   /* ---- movement ---- */
   function adv(st,ds){
-    let u=st.u+ds;
-    for(let g=0;g<8;g++){
-      const L=plen(st.f,st.t);
-      if(st.t<0){if(u>=L){st.u=L;return 1}st.u=u;return 0}
-      if(u<L){st.u=u;return 0}
-      const nr=st.r+DY[st.t],nc=st.c+DX[st.t];
-      if(nr<0||nc<0||nr>=ROWS||nc>=COLS){st.u=L;return 1}
-      const nf=opposite(st.t),nt=route(cells[nr*COLS+nc],nf);
-      if(nt===-2){st.u=L;return 2}
-      u-=L;st.r=nr;st.c=nc;st.f=nf;st.t=nt;
-    }
-    st.u=u;return 0;
+    const status=wasm.grid_step(st.r*COLS+st.c,st.f,st.t,st.u,ds);
+    const p=LV.out;
+    st.r=Math.floor(p[0]/COLS);st.c=p[0]%COLS;st.f=p[1];st.t=p[2];st.u=p[3];
+    return status;
   }
-  function back(st,ds){
-    let u=st.u-ds;
-    for(let g=0;g<8;g++){
-      if(u>=0){st.u=u;return true}
-      if(st.f<0)return false;
-      const pr=st.r+DY[st.f],pc=st.c+DX[st.f];
-      if(pr<0||pc<0||pr>=ROWS||pc>=COLS)return false;
-      const pt=opposite(st.f),pcell=cells[pr*COLS+pc];let pf=-1;
-      for(const s of dirs())if(s!==pt&&pcell.op[s]&&route(pcell,s)===pt){pf=s;break}
-      if(pf<0)return false;
-      st.r=pr;st.c=pc;st.f=pf;st.t=pt;u+=plen(pf,pt);
-    }
-    return false;
-  }
+  const back=(st,ds)=>adv(st,-ds)===0;
   const occ=tr=>{const o={},a=tr.trail,n=a.length,tl=tailLen(tr);for(let i=Math.max(0,n-tl);i<n;i++)o[a[i].k]=1;return o};
   function pushTrail(tr){const p=gsample(tr.st),last=tr.trail[tr.trail.length-1];
     if(last&&Math.hypot(p.x-last.x,p.y-last.y)<1e-6)return false;
     tr.trail.push(p);if(tr.trail.length>TRAILN)tr.trail.shift();recovery.record(tr);return true;
   }
-  function blocked(i,k,occs,plans){
-    if(obstacleB&&obstacleB.k===k)return true;
-    for(let j=0;j<trains.length;j++){
-      if(j===i)continue;
-      if(occs[j][k])return true;
-      if(j<i&&plans[j]&&plans[j].claims[k])return true;
-    }
-    return false;
-  }
-  function plan(i,occs,plans){
-    const tr=trains[i],st={...tr.st},claims={};
-    const res={db:Infinity,bk:-1,dt:Infinity,why:'',claims};
-    const fraction=tr.acc||0;
-    let d=0;
-    const maxLook=LOOK+(tr.len-1)*10;
-    for(let guard=0;guard<64&&d<maxLook;guard++){
-      const k=st.r*COLS+st.c;
-      if((occs[i][k]?((obstacleB&&obstacleB.k===k)||occs.some((o,j)=>j!==i&&o[k])):blocked(i,k,occs,plans))){res.db=Math.max(0,d-fraction);res.bk=k;break;}
-      claims[k]=1;
-      const remaining=Math.max(0,plen(st.f,st.t)-st.u);
-      if(d+remaining>maxLook)break;
-      d+=remaining;
-      if(st.t<0){res.dt=Math.max(0,d-fraction);res.why='тупик';break;}
-      const nr=st.r+DY[st.t],nc=st.c+DX[st.t],nf=opposite(st.t);
-      if(nr<0||nc<0||nr>=ROWS||nc>=COLS){res.dt=Math.max(0,d-fraction);res.why='тупик';break;}
-      const nt=route(cells[nr*COLS+nc],nf);
-      if(nt===-2){res.dt=Math.max(0,d-fraction);res.why='стрелка';break;}
-      st.r=nr;st.c=nc;st.f=nf;st.t=nt;st.u=0;
-    }
-    return res;
+  function plan(i){
+    const tr=trains[i],s=tr.st;
+    wasm.grid_plan(i,s.r*COLS+s.c,s.f,s.t,s.u,LOOK+(tr.len-1)*10,tr.acc||0);
+    const p=LV.out;
+    return {db:p[0],bk:p[1],dt:p[2],why:p[3]===1?'тупик':p[3]===2?'стрелка':''};
   }
 
   // Find the next facing junction even if its present setting blocks entry.
@@ -504,13 +467,10 @@
     }
     return null;
   }
-  function clearanceB(i,occs,d){
-    const st={...trains[i].st},own=occs[i];const max=d+220;
-    for(let x=STEP;x<=max;x+=STEP){
-      const rc=adv(st,STEP);if(rc)return {distance:x,dead:rc===1};
-      const k=st.r*COLS+st.c;if((obstacleB&&obstacleB.k===k)||(!own[k]&&blocked(i,k,occs,[])))return {distance:x,dead:false};
-    }
-    return {distance:max,dead:false};
+  function clearanceB(i,d){
+    const st=trains[i].st;
+    const result=wasm.grid_clearance(i,st.r*COLS+st.c,st.f,st.t,st.u,d+220);
+    return {distance:Math.abs(result),dead:result<0};
   }
   function autoDispatchB(dt,occs){
     if(!autoB.enabled)return;
@@ -523,7 +483,7 @@
       const old=ce.st,candidates=[];
       for(let state=0;state<ce.pairs.length;state++){
         ce.st=state;if(route(ce,f)<0)continue;
-        const p=clearanceB(i,occs,d);candidates.push({state,score:p.distance-(p.dead?70:0),distance:p.distance,dead:p.dead});
+        const p=clearanceB(i,d);candidates.push({state,score:p.distance-(p.dead?70:0),distance:p.distance,dead:p.dead});
       }
       ce.st=old;
       if(!candidates.length)continue;
@@ -609,15 +569,7 @@
   let escapeB=null, escapeWait=0, escapeCooldown=0, escapeRequested=false;
   const escapeButton=el$('c-unlock');
   function escapeCars(path,tr){return Array.from({length:tr.len},(_,k)=>path[Math.max(0,path.length-1-k*GAP)]);}
-  function escapeOverlap(p,q){
-    const dx=q.x-p.x,dy=q.y-p.y;if(dx*dx+dy*dy>24*24)return 0;
-    const a=p.a*Math.PI/180,b=q.a*Math.PI/180,ax=Math.cos(a),ay=Math.sin(a),bx=Math.cos(b),by=Math.sin(b);
-    let depth=Infinity;
-    for(const [x,y] of [[ax,ay],[-ay,ax],[bx,by],[-by,bx]]){
-      const r=9*Math.abs(x*ax+y*ay)+4.5*Math.abs(-x*ay+y*ax)+9*Math.abs(x*bx+y*by)+4.5*Math.abs(-x*by+y*bx);
-      depth=Math.min(depth,r-Math.abs(dx*x+dy*y));if(depth<=0)return 0;
-    }return depth;
-  }
+  function escapeOverlap(p,q){return wasm.overlap(q.x-p.x,q.y-p.y,p.a,q.a,0)}
   function escapeContact(a,b){let s=0;for(const p of a)for(const q of b)s+=escapeOverlap(p,q);return s;}
   function escapeOccupied(paths,k){return paths.some(p=>p.some(v=>v.k===k));}
   function escapeState(){return {paths:trains.map(t=>t.trail.slice(-((t.len-1)*GAP+1))),sw:swList.map(c=>c.st),moves:[],cost:0};}
@@ -802,24 +754,21 @@
       if(escapeCooldown===0)escapeStart();return;
     }
     const n=trains.length,occs=trains.map(occ),plans=[];
+    wasm.grid_begin(obstacleB?.k??-1);
+    for(let i=0;i<n;i++)for(const key in occs[i])wasm.grid_occupy(i,Number(key));
     autoDispatchB(dt,occs);
-    for(let i=0;i<n;i++)plans[i]=plan(i,occs,plans);
+    for(let i=0;i<n;i++)plans[i]=plan(i);
     for(let i=0;i<n;i++){
-      const tr=trains[i],pl=plans[i],dec=effDec(tr),acc=effAcc(tr);
-      const lim=Math.min(pl.db,pl.dt);
-      const vAll=Math.min(tr.vmax,Math.sqrt(2*dec*0.7*Math.max(0,lim-12)));
-      const want=tr.speed/100*tr.vmax;
-      const wait=lim<Infinity&&vAll<3&&want>0;
-      const vT=Math.min(want,vAll);
-      const oldV=tr.v;
-      if(tr.v<vT)tr.v=Math.min(vT,tr.v+acc*dt);else tr.v=Math.max(vT,tr.v-dec*dt);
+      const tr=trains[i],pl=plans[i],lim=Math.min(pl.db,pl.dt);
+      const wait=!!wasm.drive(tr.len,tr.v,tr.vmax,tr.speed,lim,dt,true);
+      tr.v=LV.out[0];tr.acc+=LV.out[1];
       let why='';
       if(wait)why=(lim===pl.dt)?(pl.why==='тупик'?'впереди тупик':'стрелка закрыта'):(obstacleB&&pl.bk===obstacleB.k?'помеха на пути':lab(pl.bk)+' занят');
       if(wait&&!tr.wait)log(tr.name+' остановлен: '+why);
       if(!wait&&tr.wait)log(tr.name+' продолжил движение');
       tr.wait=wait;tr.why=why;tr.by=-1;
       if(wait&&lim!==pl.dt&&pl.bk>=0)for(let jj=0;jj<n;jj++)if(jj!==i&&occs[jj][pl.bk]){tr.by=jj;break}
-      tr.acc+=(oldV+tr.v)*.5*dt;
+
       while(tr.acc>=STEP){tr.acc-=STEP;const rc=adv(tr.st,STEP);pushTrail(tr);if(rc){tr.acc=0;tr.v=0;break;}}
     }
     if(demand&&trains.length>1&&touching()){
@@ -947,7 +896,7 @@
     if(!spawnAll()){showAlert('Нужен путь минимум из четырёх клеток без развилки на старте. Лучше всего замкнуть его в кольцо.');return}
     if(!reset)initialSwitches=swList.map(ce=>ce.st);
     simT=0;logs.length=0;cLog.textContent='';stuckT=0;dlShown=false;autoClockB=0;autoApproachB.clear();autoB.reset();
-    last=0;
+    resetClock();
     if(reset)transport.park();else transport.resume();
     RL.resetCameraBoxes(cvItems);cvItems.forEach(cv=>{cv.anchor=null;cv.warn=null;});
     rebuildRows();
@@ -990,7 +939,17 @@
     const points=hex?hexGrid.polygon(x,y):[[x-25,y-25],[x+25,y-25],[x+25,y+25],[x-25,y+25]].map(p=>p.join(' ')).join(' ');
     hov.setAttribute('points',points);hov.setAttribute('visibility','visible');
   }
-  function refreshEdit(){markCustom();rebuild();hideAlert();ui();}
+  let pendingEdit=0;
+  function flushEdit(){
+    if(!pendingEdit)return;
+    cancelAnimationFrame(pendingEdit);pendingEdit=0;
+    rebuild();ui();
+  }
+  function refreshEdit(){
+    if(activeExample!==null||el$('c-example-name').textContent!=='Своя схема')markCustom();
+    hideAlert();
+    if(!pendingEdit)pendingEdit=requestAnimationFrame(flushEdit);
+  }
   function canExtend(from,to){
     const dir=exampleDir([from.r,from.c],[to.r,to.c]);
     const open=[...dirs()].filter(d=>has(from.r,from.c,d));
@@ -1058,6 +1017,7 @@
   });
   function endDraw(ev){
     if(ev&&ev.pointerId!==activePointer)return;
+    flushEdit();
     const ce=startSwitch,click=ev?.type==='pointerup'&&!strokeMoved&&strokeTool==='draw'&&ce;
     const pointer=activePointer;drawing=false;activePointer=null;lastC=null;startSwitch=null;
     if(pointer!==null&&svg.hasPointerCapture(pointer))svg.releasePointerCapture(pointer);
@@ -1076,6 +1036,7 @@
     endDraw();
     const label=el$('c-example-name');
     layouts.set(hex,{track,doubleEdges,swSt,activeExample,label:label.textContent});
+    sections.clear();
     hex=event.target.value==='hex';
     COLS=hex?33:16;ROWS=hex?15:9;
     exampleBag=[];lastExample=-1;
@@ -1092,7 +1053,7 @@
   el$('c-erase').addEventListener('click',()=>setTool('erase'));
   el$('c-sample').addEventListener('click',()=>{if(mode!=='build')return;endDraw();loadSample();rebuild();hideAlert();ui()});
   el$('c-clear').addEventListener('click',()=>{if(mode!=='build')return;endDraw();clearAll();markCustom();rebuild();hideAlert();ui()});
-  cModeBtn.addEventListener('click',()=>{if(mode==='build')tryRun();else setMode('build')});
+  cModeBtn.addEventListener('click',()=>{if(mode==='build'){endDraw();tryRun()}else setMode('build')});
   initLenEl.addEventListener('input',()=>{initLen=+initLenEl.value;el$('c-init-lenv').textContent=initLen+' ваг.'});
   const cCvBtn=el$('c-cv-btn');
   cCvBtn.addEventListener('click',()=>{
@@ -1103,14 +1064,10 @@
     log(cvOn?'Камера ИИ (CV) включена':'Камера ИИ (CV) выключена');
   });
   /* ---- loop (skips when hidden) ---- */
-  let last=0,idleUntil=0,themeSeen='',wasRunning=false;
-  function resetClock(){last=0;idleUntil=0;themeSeen='';wasRunning=false;}
+  function resetClock(){wasm.reset_clock(1)}
   function frame(ts){
-    const dt=last?Math.min(.075,Math.max(0,(ts-last)/1000)):0;last=ts;
-    const running=mode==='run'&&!transport.paused,theme=document.documentElement.dataset.theme;
-    if(running){const steps=Math.max(1,Math.ceil(dt/(1/60)));for(let j=0;j<steps;j++)update(dt/steps);idleUntil=ts+1000;}
-    if(mode==='run'&&(running||wasRunning||theme!==themeSeen||ts<idleUntil)){draw(dt);themeSeen=theme;}
-    uiT+=dt;if((wasRunning&&!running)||uiT>.2){uiT=0;if(running||wasRunning)ui();}wasRunning=running;
+    const enabled=mode==='run';
+    return RL.standFrame(1,ts,enabled,enabled&&!transport.paused,update,draw,ui);
   }
 
   drawGrid();loadSample();rebuild();setTool('draw');setMode('build');cCvBtn.click();

@@ -1,4 +1,5 @@
 from pathlib import Path
+from os import environ
 from playwright.sync_api import sync_playwright
 import sys,json
 root=Path(__file__).resolve().parents[1]
@@ -13,7 +14,7 @@ for name,marker in [('preset','  RL.frameLoop(simPanel,frame,resetClock);'),('bu
  hook=f'''  window.measure.{name}={{u:0,d:0,ut:0,dt:0,n:()=>trains.length,state:()=>trains.map(t=>[t.v,t.acc,t.len])}};{{const m=window.measure.{name},u=update,d=draw;update=function(...args){{const now=performance.now();try{{return u(...args)}}finally{{m.u++;m.ut+=performance.now()-now}}}};draw=function(...args){{const now=performance.now();try{{return d(...args)}}finally{{m.d++;m.dt+=performance.now()-now}}}};}}\n'''
  s=s[:idx]+hook+s[idx:]
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox']);p=b.new_page(viewport={'width':1440,'height':900});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content(s,timeout=120000);p.locator('#stand-intro').click(force=True);p.wait_for_timeout(750)
+ b=pw.chromium.launch(executable_path=environ.get('CHROMIUM_PATH'),headless=True,args=['--no-sandbox']);p=b.new_page(viewport={'width':1440,'height':900});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.set_content(s,timeout=120000);p.locator('#stand-intro').click(force=True);p.wait_for_timeout(750)
  print('initial logistics buildings',p.locator('#lg-sites > g').count(),flush=True)
  def count(sel):p.locator(sel).evaluate("e=>{e.value=6;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}")
  def sample(ms):return p.evaluate('''ms=>new Promise(resolve=>{const snap=()=>Object.fromEntries(Object.entries(measure).map(([k,v])=>[k,[v.u,v.d,v.ut,v.dt]]));const a=snap();let first,last,n=0;function f(t){if(first===undefined)first=t;last=t;n++;if(t-first<ms)requestAnimationFrame(f);else{const z=snap(),out={fps:Math.round((n-1)*1000/(last-first)*10)/10};for(const k in z){let [u,d,ut,dt]=z[k].map((v,i)=>v-a[k][i]);out[k]={updates:u,draws:d,updateMs:u?+(ut/u).toFixed(3):0,drawMs:d?+(dt/d).toFixed(3):0,cpuMsPerSecond:+((ut+dt)*1000/(last-first)).toFixed(1)};}resolve(out)}}requestAnimationFrame(f)})''',ms)
@@ -32,7 +33,7 @@ with sync_playwright() as pw:
  for i in range(6):
   p.locator('#c-sample').click();p.locator('#c-mode').click();assert p.evaluate('measure.builder.n()')==builder_count;p.wait_for_timeout(100);p.locator('#c-mode').click()
  p.locator('#tab-logistics').click()
- if p.locator('#lg-modes').count():p.locator('[data-lg-scenario=plain]').click()
+ if p.locator('#lg-modes').count():p.locator('[data-lg-scenario=plain]').click();p.wait_for_function("!document.getElementById('lg-stage').inert")
  def preset_tab():
   if p.locator('[data-lg-proxy="tab-preset"]').count():
    p.locator('#lg-menu summary').click()

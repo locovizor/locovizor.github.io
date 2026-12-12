@@ -16,35 +16,17 @@
 <meta property="og:image" content="https://locovizor.github.io/preview.png">
 <meta name="twitter:card" content="summary_large_image">
 
-<!-- styles/tokens.css -->
-<link rel="stylesheet" href="css/tokens.css">
-<!-- styles/base.css -->
-<link rel="stylesheet" href="css/base.css">
-<!-- styles/console.css -->
-<link rel="stylesheet" href="css/console.css">
-<!-- styles/content.css -->
-
-<!-- styles/responsive.css -->
-<link rel="stylesheet" href="css/responsive.css">
-<link rel="stylesheet" href="css/train-controls.css">
-<link rel="stylesheet" href="css/icons.css"><link rel="stylesheet" href="css/intro.css">
-<link rel="stylesheet" href="css/theme.css" id="locovizor-theme">
-<link rel="stylesheet" href="css/stand-labels.css" id="stand-labels">
-<link rel="stylesheet" href="css/midnight.css" id="midnight-refined">
-<link rel="stylesheet" href="css/dispatch.css" id="dispatch-refinement">
-<link rel="stylesheet" href="css/graphite.css">
-<link rel="stylesheet" href="css/auto-dispatch.css" id="auto-dispatch-style">
-<link rel="stylesheet" href="css/cv-overlay.css"><link rel="stylesheet" href="css/cv-motion.css">
-<link rel="stylesheet" href="css/builder-hud.css" id="builder-compact-hud">
-<link rel="stylesheet" href="css/obstacle.css" id="cv-obstacle-refined">
-<link rel="stylesheet" href="css/entry.css" id="stand-entry-transition">
-<link rel="stylesheet" href="css/cv-anchor.css" id="cv-anchor-lock">
-<link rel="stylesheet" href="css/zoom.css">
-<link rel="stylesheet" href="css/logistics.css" id="logistics-style">
-<link rel="stylesheet" href="css/logistics-hud.css">
+<link rel="stylesheet" href="assets/ui.css?v=ea1317e38d46330b">
 </head>
 <body>
 <svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="ui-freight" viewBox="0 0 24 24">
+  <g stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round">
+   <path d="M1.5 15h21M3 15V6.8Q3 5 4.8 5h14.4Q21 5 21 6.8V15"/>
+   <path d="M7.5 8v4M12 8v4m4.5-4v4" stroke="var(--accent-text)"/>
+   <circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>
+  </g>
+ </symbol>
  <symbol id="ui-home" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
  <symbol id="ui-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
  <symbol id="ui-layout" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="5"/><rect x="7" y="8" width="10" height="8" rx="3"/></symbol>
@@ -105,13 +87,33 @@
 </svg>
 </div>
 </div>
-<script src="js/stand/intro.js"></script>
+<script>
+(()=>{
+ const intro=document.getElementById('stand-intro');
+ const root=document.documentElement;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(!reduced)root.classList.add('lv-entry-pending');
+ let done=false;let timer;
+ function close(){
+   if(done)return;done=true;clearTimeout(timer);
+   root.classList.remove('lv-entry-pending');
+   if(!reduced)root.classList.add('lv-entry-active');
+   intro.classList.add('leaving');intro.setAttribute('aria-hidden','true');intro.tabIndex=-1;
+   document.removeEventListener('keydown',key);
+   setTimeout(()=>intro.remove(),reduced?0:640);
+   setTimeout(()=>root.classList.remove('lv-entry-active'),reduced?0:850);
+ }
+ function key(e){if(e.key==='Escape'||e.key==='Enter'||e.key===' '){e.preventDefault();close();}}
+ intro.addEventListener('click',close);document.addEventListener('keydown',key);
+ timer=setTimeout(close,reduced?250:3250);
+})();
+</script>
 
 <header class="top">
 <div class="wrap top-in"><div class="lv-mark" aria-label="ЛокоВизор"><svg viewBox="110 0 710 390" aria-hidden="true"><g fill="var(--lv-blue)"><path d="M127,41L127,105L381,105L382,106L389,107L400,113L405,117L413,126L414,129L417,132L423,143L425,144L427,149L435,160L438,166L441,169L443,174L448,180L449,183L457,194L461,202L466,208L467,211L477,225L485,239L497,256L499,261L502,264L510,278L515,284L521,295L529,306L530,309L540,323L541,326L551,340L557,351L575,378L636,378L639,374L639,372L643,367L646,360L648,358L648,356L651,353L658,339L671,318L671,316L676,309L676,307L685,293L698,268L702,263L703,259L707,254L720,229L725,222L741,192L744,189L744,187L746,185L750,176L755,169L757,164L759,162L759,160L765,151L768,144L772,139L775,132L777,130L777,128L779,126L785,115L785,113L686,113L681,123L676,130L672,139L670,141L667,148L661,157L661,159L659,161L649,180L643,189L641,195L638,198L636,203L634,205L634,207L629,214L620,232L618,234L616,239L606,255L603,262L601,264L600,267L598,269L597,268L598,269L597,271L593,267L592,264L584,253L583,250L580,247L577,241L571,233L570,230L567,227L566,224L555,209L554,206L536,180L535,177L525,163L524,160L513,145L512,142L500,125L499,122L496,119L495,116L487,105L486,102L483,99L482,96L470,79L469,76L466,72L452,59L452,58L436,48L434,48L425,44L422,44L417,42L413,42L412,41L411,42L408,41Z"/><path d="M127,148L127,212L325,212L331,214L333,216L336,217L345,226L349,232L349,234L354,240L356,245L361,251L365,259L373,270L379,281L387,292L391,300L397,308L398,311L401,314L403,319L426,354L425,356L426,355L441,378L529,378L530,377L514,353L510,345L500,331L491,315L484,306L482,301L473,289L472,286L464,275L463,272L457,264L451,253L448,250L447,247L444,244L438,233L428,219L427,216L425,214L426,212L425,213L423,211L415,197L412,194L404,180L401,177L396,169L395,169L389,162L379,155L371,151L362,148L353,148L352,147L128,147Z"/></g><path fill="var(--lv-mint)" d="M719,11L719,90L795,90L796,89L798,90L800,89L800,11L799,10L722,10Z"/></svg></div><div aria-label="Режим симуляции" class="tabs" role="tablist">
 <button aria-controls="sim-preset" aria-label="Готовый макет" aria-selected="true" class="tab on" id="tab-preset" role="tab" type="button">Готовый макет</button>
 <button aria-controls="sim-build" aria-label="Конструктор" aria-selected="false" class="tab" id="tab-build" role="tab" type="button">Конструктор</button>
-<button aria-controls="sim-logistics" aria-label="Логистика" aria-selected="false" class="tab" id="tab-logistics" role="tab" type="button">Логистика</button>
+<button aria-controls="sim-logistics" aria-label="Логистика" aria-selected="false" class="tab" id="tab-logistics" role="tab" type="button"><svg class="freight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ui-freight"/></svg>Логистика</button>
 </div>
 
 
@@ -328,6 +330,7 @@
    <div class="lg-notice-card"><small id="lg-notice-kicker">РАЗВИТИЕ РЕГИОНА</small><h2 id="lg-notice-title" tabindex="-1"></h2><p id="lg-notice-text"></p><div id="lg-notice-actions" class="lg-notice-actions"></div></div>
   </div>
  </div>
+ <div id="lg-preparing" role="status" hidden>Подготавливаем карту…</div>
  <dialog id="lg-modes" class="lg-guide" aria-labelledby="lg-modes-title">
   <header class="lg-guide-head"><h2 id="lg-modes-title">Выберите сценарий</h2><button id="lg-modes-cancel" class="lg-control icon-only" type="button" aria-label="Закрыть">×</button></header>
   <div class="lg-mode-list">
@@ -347,6 +350,7 @@
     <svg class="lg-mode-icon" viewBox="0 0 40 32" aria-hidden="true"><path d="M20 2l8 5v9l-8 5-8-5V7zM12 16l-8 5v6l8 4 8-4v-6m8-5 8 5v6l-8 4-8-4"/></svg>
     <strong>Гексагональный регион</strong><span>Повороты до 60° · речная карта</span>
    </button>
+
    <label class="lg-free-option"><input id="lg-free" type="checkbox"> Свободная игра</label>
   </div>
  </dialog>
@@ -374,25 +378,43 @@
 </main>
 
 <!-- js/core.js -->
-<script src="js/storage.js"></script>
-<script src="js/stand/core.js"></script>
-<!-- js/fx.js -->
-<script src="js/stand/chrome.js"></script>
-<!-- js/sim.js -->
-<script src="js/stand/preset.js"></script>
-<!-- js/builder.js -->
-<script src="js/logistics/lattice.js"></script>
-<script src="js/stand/builder-grid.js"></script>
-<script src="js/stand/builder.js"></script>
-<script src="js/stand/fullscreen.js"></script>
-<script src="js/logistics/scenarios.js"></script>
-<script src="js/logistics/world.js"></script>
-<script src="js/logistics/rail.js"></script>
-<script src="js/logistics/nature.js"></script>
-<script src="js/logistics/cache.js"></script>
-<script src="js/logistics/zoom.js"></script>
-<script src="js/logistics/hud.js"></script>
-<script src="js/logistics/snapshot.js"></script>
-<script src="js/logistics/game.js"></script>
+<script>(async () => {
+  const version = '?v=ea1317e38d46330b';
+  function script(file) {
+    return new Promise((ok,fail)=>{
+      const s=document.createElement('script');
+      s.src='assets/'+file+version;
+      s.onload=ok;
+      s.onerror=fail;
+      document.head.append(s);
+    });
+  }
+  async function loadCore(){
+    if (location.protocol==='file:') return script('local.js');
+    const response = await fetch('assets/locovizor.wasm'+version);
+    if(!response.ok) throw new Error('HTTP '+response.status);
+    const compiled = WebAssembly.instantiateStreaming && response.headers.get('Content-Type')?.startsWith('application/wasm')
+      ? await WebAssembly.instantiateStreaming(response)
+      : await WebAssembly.instantiate(await response.arrayBuffer());
+    window.LVModule=compiled.module;
+    window.LVCore=compiled.instance.exports;
+  }
+  try {
+    if (!window.WebAssembly) throw new Error('WebAssembly');
+    const preload = document.createElement('link');
+    preload.rel='preload';preload.as='script';preload.href='assets/app.js'+version;
+    document.head.append(preload);
+    await loadCore();
+    await script('app.js');
+  } catch (error) {
+    console.error(error);
+    const notice=document.createElement('div');
+    notice.setAttribute('role','alert');
+    notice.style.cssText='position:fixed;inset:30% 10% auto;z-index:99999;background:var(--panel);color:var(--fg);padding:24px;border:1px solid var(--accent);border-radius:14px';
+    notice.textContent='Не удалось запустить ЛокоВизор. Проверьте поддержку WebAssembly и наличие папки assets или откройте автономный HTML.';
+    document.body.append(notice);
+  }
+})();
+</script>
 </body>
 </html>

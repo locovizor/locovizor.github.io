@@ -139,7 +139,7 @@ html.lg-mode body { grid-template-rows: minmax(0, 1fr); gap: 0; padding: 0; }
   pointer-events: none;
 }
 #sim-logistics .lg-menu-content {
-  inset: 0 auto auto calc(100% + 6px);
+  inset: calc(100% + 6px) auto auto 0;
   width: max-content;
   display: flex;
   gap: 4px;
@@ -300,4 +300,34 @@ html.lg-mode body { grid-template-rows: minmax(0, 1fr); gap: 0; padding: 0; }
     transform-origin: center;
     transform: rotate(-90deg);
   }
+}
+
+/* The tab has its own vector artwork and does not inherit the generic masked square. */
+#tab-logistics::before { content: none; display: none; }
+#tab-logistics .freight-icon { width: 21px; height: 21px; flex: none; }
+#sim-logistics .lg-upgrade-icon {
+  display: grid; place-items: center; flex: 0 0 38px; height:38px; border-radius: 10px;
+  color: #ffb076; background: #f47a241a; border: 1px solid #f47a2433;
+}
+#sim-logistics .lg-upgrade-icon svg {
+  padding:0; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.75;
+  stroke-linejoin:round; stroke-linecap:round;
+}
+@media (max-width:720px) { #tab-logistics .freight-icon{width:17px;height:17px} }
+@media (max-width:375px) { #tab-logistics .freight-icon{width:15px;height:15px} }
+
+#lg-preparing:not([hidden]) {
+  position:absolute; inset:0; z-index:20; display:flex; align-items:center;
+  justify-content:center; gap:12px; background:var(--lg-land); color:var(--lg-ui-text);
+  font-size:15px; font-weight:600;
+}
+#lg-modes[aria-busy] .lg-mode-list { opacity:.62; cursor:progress; }
+#lg-modes[aria-busy] #lg-modes-title, #lg-preparing:not([hidden]) { display:flex; align-items:center; gap:12px; }
+#lg-modes[aria-busy] #lg-modes-title::after, #lg-preparing:not([hidden])::before {
+  content:""; width:16px; height:16px; border:2px solid currentColor;
+  border-right-color:transparent; border-radius:50%; animation:lg-loading .8s linear infinite;
+}
+@keyframes lg-loading { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:reduce) {
+  #lg-modes[aria-busy] #lg-modes-title::after, #lg-preparing:not([hidden])::before { animation:none; }
 }
